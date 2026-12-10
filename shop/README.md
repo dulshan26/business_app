@@ -56,14 +56,25 @@ Other scripts: `npm run build` (output in `dist/`), `npm run lint`, `npm run pre
 
 ### Try it against the emulators (nothing touches live data)
 
-From the repo root (needs `npm install` in `functions/` once):
+Needs Java 21+ (`brew install openjdk@21`) and `npm install` in `functions/` once.
+From the repo root:
 
 ```bash
-firebase emulators:start --only firestore,functions
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 firebase emulators:start --only firestore,functions --project demo-retail
 ```
 
-Then set `VITE_USE_EMULATORS=true` in `shop/.env.local` and run `npm run dev`. Add a
-test `stock` document and a `banners/hero_banner` document in the emulator UI.
+Automated order tests (seeds test stock in the emulator, 36 checks: pricing, stock,
+oversell, bad input, legacy options, two buyers racing for the last unit):
+
+```bash
+node functions/test/placeWebOrder.emulator.js
+```
+
+To click through the shop against the same emulator data:
+
+```bash
+cd shop && VITE_USE_EMULATORS=true VITE_FIREBASE_PROJECT_ID=demo-retail npm run dev
+```
 
 ## Deploy (run these yourself; nothing has been deployed)
 
