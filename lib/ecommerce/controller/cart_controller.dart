@@ -1,4 +1,5 @@
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
+import 'package:own/utils/app_notification.dart';
 
 class CartController extends GetxController {
   // Reactive map: { product_id: Map representing product + quantity }

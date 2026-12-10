@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:get/get_navigation/src/extension_navigation.dart';
 import 'package:get/get_navigation/src/snackbar/snackbar.dart';
 import 'package:get/state_manager.dart';
+import 'package:own/utils/app_notification.dart';
 import 'package:own/ecommerce/models/product_model.dart';
 
 class ProductController extends GetxController {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:get/route_manager.dart';
+import 'package:get/route_manager.dart' hide ExtensionSnackbar;
+import 'package:own/utils/app_notification.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class WhatsAppService {

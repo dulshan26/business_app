@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -19,6 +21,7 @@ class OrderPage extends StatefulWidget {
 class _OrderPageState extends State<OrderPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  Timer? _courierSyncTimer;
   final FirestoreService _firestoreService = FirestoreService();
 
   // 🔎 Search Variables
@@ -38,10 +41,17 @@ class _OrderPageState extends State<OrderPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: _tabs.length, vsync: this);
+    // Keep courier statuses current while this page is open.
+    _firestoreService.syncAllCourierStatuses(silent: true);
+    _courierSyncTimer = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) => _firestoreService.syncAllCourierStatuses(silent: true),
+    );
   }
 
   @override
   void dispose() {
+    _courierSyncTimer?.cancel();
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -90,13 +100,18 @@ class _OrderPageState extends State<OrderPage>
       backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
         title: const Text(
-          "Orders",
+          "Sales Orders",
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         elevation: 0,
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.sync_rounded),
+            tooltip: "Sync all courier statuses",
+            onPressed: _firestoreService.syncAllCourierStatuses,
+          ),
           Obx(
             () => _searchQuery.value.isNotEmpty
                 ? IconButton(
@@ -395,6 +410,7 @@ class _OrderPageState extends State<OrderPage>
     if (tab.label == 'Cash Collect') title = "Total Cash to Collect";
     if (tab.label == 'Return') title = "Total Return Value";
     if (tab.label == 'Web Sales') title = "Total Web Sales Revenue";
+    if (tab.label == "Sent") title = "Total Sent Value";
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
@@ -448,7 +464,6 @@ class _OrderPageState extends State<OrderPage>
     );
   }
 
-  // ── Card with left accent color per status ──────────────────────────────────
   // ── Card with left accent color per status ──────────────────────────────────
   Widget _buildStatusAwareCard(
     SalesModel sales,

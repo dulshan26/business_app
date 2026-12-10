@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:get/route_manager.dart';
 import 'package:get/state_manager.dart';
+import 'package:own/utils/app_notification.dart';
 import 'package:own/utils/sales_summery/sales_summery.dart';
 
 class SalesSummeryControll extends GetxController {

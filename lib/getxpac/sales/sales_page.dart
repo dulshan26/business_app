@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
 import 'package:own/getxpac/sales/sales_model.dart';
 import 'package:own/getxpac/sales_item/item_model.dart';
 import 'package:own/utils/loading.dart';
@@ -29,10 +29,6 @@ class SalesEntryPage extends StatelessWidget {
     final item = ItemModel.fromMap(stock, id: stock['id'].toString());
     if (!item.hasVariants) {
       final availableStock = int.tryParse(stock['balance'].toString()) ?? 0;
-      if (availableStock <= 0) {
-        Get.snackbar('Out of stock', 'This item is currently unavailable.');
-        return;
-      }
       controller.addItemToCart(
         stock,
         unitPrice: item.price,
@@ -353,7 +349,6 @@ class _SalesVariantPickerDialogState extends State<_SalesVariantPickerDialog> {
                 .map(
                   (variant) => DropdownMenuItem(
                     value: variant.name,
-                    enabled: variant.stock > 0,
                     child: Text(
                       '${variant.name} • ${variant.stock} in stock • LKR ${(variant.price ?? widget.item.price).toStringAsFixed(2)}',
                     ),
@@ -386,7 +381,7 @@ class _SalesVariantPickerDialogState extends State<_SalesVariantPickerDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: selectedVariant == null || selectedVariant.stock <= 0
+          onPressed: selectedVariant == null
               ? null
               : () => Navigator.of(context).pop({
                   'optionName': _optionName!,

@@ -1,8 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
 import 'package:own/getxpac/customer/customer_form.dart';
 import 'package:own/getxpac/sales/sales_page.dart';
+import 'package:own/utils/app_notification.dart';
 
 class CustomerModel {
   final String id;
@@ -240,7 +241,7 @@ class CustomerController extends GetxController {
       //delete form firebase
       await _db.collection('customers').doc(customerId).delete();
 
-      Get.rawSnackbar(title: 'Deleted', message: "Customer removed successlly");
+      Get.snackbar('Deleted', "Customer removed successlly");
     } catch (e) {
       Get.snackbar('Error', 'Failed to deleted $e');
     } finally {

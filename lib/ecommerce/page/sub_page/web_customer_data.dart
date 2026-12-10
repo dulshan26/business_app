@@ -1,11 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
 import 'package:own/ecommerce/controller/cart_controller.dart';
 import 'package:own/ecommerce/page/home.dart';
 import 'package:own/getxpac/customer/customer_model.dart';
 import 'package:own/getxpac/sales/sales_model.dart';
+import 'package:own/utils/app_notification.dart';
 
 class WebCheckoutFormPage extends StatefulWidget {
   const WebCheckoutFormPage({super.key});

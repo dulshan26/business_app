@@ -3,24 +3,18 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get_core/src/get_main.dart';
-import 'package:get/get_navigation/src/extension_navigation.dart';
 import 'package:get/get_navigation/src/snackbar/snackbar.dart';
-import 'package:http/http.dart' as http;
+import 'package:own/api_handler/curfox_api_service.dart';
 import 'package:own/api_handler/royal.dart';
 import 'package:own/getxpac/sales/sales_model.dart';
 import 'package:own/getxpac/sales_item/item_model.dart';
+import 'package:own/utils/app_notification.dart';
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   final CollectionReference salesCollection = FirebaseFirestore.instance
       .collection('sales_new');
-
-  // ---------------------------------------------------------------------------
-  // Curfox defaults (so old calls like createCourierOrder(order) still work)
-  // ---------------------------------------------------------------------------
-  static String get _curfoxBase => CurfoxService.apiBase;
-  static const String _defaultMerchantBusinessId = "4590";
 
   // Stream of all sales orders
   Stream<List<SalesModel>> getAllSalesOrders() {
@@ -39,6 +33,10 @@ class FirestoreService {
     Map<String, dynamic> updates,
   ) async {
     try {
+      // Keep the order's current status unless a new one is provided.
+      if (updates['status']?.toString().trim().isEmpty ?? true) {
+        updates.remove('status');
+      }
       updates['updatedAt'] = FieldValue.serverTimestamp();
 
       DocumentReference saleRef = salesCollection.doc(orderId);
@@ -314,84 +312,109 @@ class FirestoreService {
     );
   }
 
+  // Nothing changes on Curfox after these, so bulk sync skips them.
+  static const _finalCourierStatuses = {
+    'DELIVERED',
+    'CANCELLED',
+    'RECEIVED FAILED ORDER',
+  };
+  static bool _isSyncingCourier = false;
+
+  /// Copies the current Curfox status onto the sale and returns it, or null
+  /// when Curfox has no status yet.
+  Future<String?> _pullCourierStatus(String orderId, String waybill) async {
+    final status = await CurfoxService().getCurrentStatus(waybill.trim());
+    if (status == null || status.isEmpty) return null;
+    await salesCollection.doc(orderId).update({
+      "courierStatus": status,
+      "courierUpdatedAt": FieldValue.serverTimestamp(),
+    });
+    return status;
+  }
+
   Future<void> syncCourierStatus(String orderId, String waybill) async {
     try {
-      String? status = await CurfoxService().getCurrentStatus(waybill);
-      if (status != null) {
-        await salesCollection.doc(orderId).update({
-          "courierStatus": status,
-          "courierUpdated": FieldValue.serverTimestamp(),
-        });
-      }
+      final status = await _pullCourierStatus(orderId, waybill);
+      Get.snackbar(
+        "Courier status",
+        status ?? "The courier has no updates yet.",
+      );
     } catch (e) {
       Get.snackbar("Error", "Error syncing status: $e");
     }
   }
 
-  Future<void> syncAllCourierStatuses() async {
+  /// Updates the courier status of every 'Sent' order from Curfox.
+  /// With [silent], shows no messages (used for automatic syncs).
+  Future<void> syncAllCourierStatuses({bool silent = false}) async {
+    if (_isSyncingCourier) return;
+    _isSyncingCourier = true;
+    if (!silent) Get.snackbar("Syncing...", "Updating courier statuses...");
+
     try {
-      final querySnapshot = await salesCollection
+      final snapshot = await salesCollection
           .where('status', isEqualTo: 'Sent')
           .get();
-
-      if (querySnapshot.docs.isEmpty) {
-        Get.snackbar(
-          "Info",
-          "No pending courier orders to sync.",
-          snackPosition: SnackPosition.BOTTOM,
-        );
-        return;
+      final pending = <MapEntry<String, String>>[];
+      for (final doc in snapshot.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final waybill = data['trackingNumber']?.toString().trim() ?? '';
+        final current = data['courierStatus']?.toString().toUpperCase();
+        if (waybill.isEmpty || _finalCourierStatuses.contains(current)) {
+          continue;
+        }
+        pending.add(MapEntry(doc.id, waybill));
       }
 
-      Get.snackbar(
-        "Syncing...",
-        "Updating all courier statuses in background...",
-        snackPosition: SnackPosition.BOTTOM,
-        showProgressIndicator: true,
-      );
-
-      List<Future<void>> syncTasks = querySnapshot.docs.map((doc) async {
-        final data = doc.data() as Map<String, dynamic>;
-        String? trackingNumber = data['trackingNumber'];
-
-        if (trackingNumber != null && trackingNumber.isNotEmpty) {
-          try {
-            String? status = await CurfoxService().getCurrentStatus(
-              trackingNumber,
-            );
-            if (status != null) {
-              await salesCollection.doc(doc.id).update({
-                "courierStatus": status,
-                "courierUpdated": FieldValue.serverTimestamp(),
-              });
+      final failures = <String>[];
+      // A few at a time, to stay within Curfox's limits.
+      const batchSize = 5;
+      for (var i = 0; i < pending.length; i += batchSize) {
+        await Future.wait(
+          pending.skip(i).take(batchSize).map((entry) async {
+            try {
+              await _pullCourierStatus(entry.key, entry.value);
+            } catch (e) {
+              failures.add('${entry.value}: $e');
             }
-          } catch (e) {
-            Get.snackbar(
-              "Error",
-              "Error syncing order ${doc.id}: $e",
-              snackPosition: SnackPosition.BOTTOM,
-            );
-          }
-        }
-      }).toList();
+          }),
+        );
+      }
 
-      await Future.wait(syncTasks);
-
-      Get.snackbar(
-        "Success",
-        "All courier statuses updated successfully!",
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.green,
-        colorText: Colors.white,
-      );
+      if (silent) {
+        if (failures.isNotEmpty) debugPrint('Courier sync: $failures');
+      } else if (failures.isEmpty) {
+        Get.snackbar(
+          "Success",
+          pending.isEmpty
+              ? "No courier orders to update."
+              : "${pending.length} order(s) checked with the courier.",
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+        );
+      } else {
+        Get.snackbar(
+          "Sync completed with errors",
+          '${failures.length} of ${pending.length} order(s) failed:\n'
+              '${failures.take(3).join('\n')}',
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 8),
+        );
+      }
     } catch (e) {
-      Get.snackbar(
-        "Error",
-        "Bulk sync failed: $e",
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
+      if (silent) {
+        debugPrint('Courier sync failed: $e');
+      } else {
+        Get.snackbar(
+          "Error",
+          "Bulk sync failed: $e",
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+      }
+    } finally {
+      _isSyncingCourier = false;
     }
   }
 
@@ -399,17 +422,23 @@ class FirestoreService {
   // token / tenant / merchantBusinessId are OPTIONAL now, so the old call
   //   createCourierOrder(order)
   // still works, and the new call with named params works too.
+  static final Set<String> _creatingCourierOrders = {};
+
   Future<void> createCourierOrder(
     SalesModel order, {
     String? token,
     String? tenant,
     String? merchantBusinessId,
+    String? destinationCity,
+    String? destinationState,
   }) async {
+    // Ignore repeat taps: each request books a real delivery.
+    if (!_creatingCourierOrders.add(order.id!)) return;
+    Get.snackbar("Please wait", "Creating courier order...");
+    var bookedOnCourier = false;
+    String? generatedWaybill;
     try {
-      final useToken = token ?? CurfoxService.authToken;
       final useTenant = tenant ?? CurfoxService.tenantId;
-      final useMerchantId =
-          merchantBusinessId ?? _defaultMerchantBusinessId;
       final docSnapshot = await salesCollection.doc(order.id).get();
 
       if (docSnapshot.exists) {
@@ -429,199 +458,196 @@ class FirestoreService {
           );
           return;
         }
+        if (dbData?['courierOrderCreated'] == true) {
+          throw StateError(
+            'This order is already booked with the courier. Copy its waybill '
+            'from the courier portal into Edit > Tracking Number.',
+          );
+        }
       }
 
-      final int safeCodAmount = (order.totalAmount).round();
-      final String targetCity = order.destinationCity ?? "Colombo 02";
-      final String targetState = order.destinationState ?? "Colombo";
+      final targetCity = (destinationCity ?? order.destinationCity)?.trim();
+      final targetState = (destinationState ?? order.destinationState)?.trim();
+      if (targetCity == null ||
+          targetCity.isEmpty ||
+          targetState == null ||
+          targetState.isEmpty) {
+        throw StateError('Select a valid Curfox destination city and state.');
+      }
 
-      final response = await http.post(
-        Uri.parse("$_curfoxBase/order/single"),
-        headers: CurfoxService.headers(token: useToken, tenant: useTenant),
-        body: jsonEncode({
-          "general_data": {
-            "merchant_business_id": useMerchantId,
-            "origin_city_name": "Kotte",
-            "origin_state_name": "Colombo",
-          },
-          "order_data": [
-            {
-              "waybill": "", // empty = auto-generate
-              "order_no": order.id.toString(),
-              "customer_name": order.customerName ?? "Customer",
-              "customer_address":
-                  order.customerAddress ?? "No Address Provided",
-              "customer_phone": order.customerPhone,
-              "customer_secondary_phone": order.custonerPhone2 ?? "",
-              "destination_city_name": targetCity, // name, not ID
-              "destination_state_name": targetState,
-              "cod": safeCodAmount, // integer
-              "weight": 1.0,
-              "description": "if not Contact customer call me 0779833106",
-              "remark": "Please handle with care",
-            },
-          ],
-        }),
+      final suppliedToken = token?.trim();
+      final suppliedMerchantId = merchantBusinessId?.trim();
+      if (suppliedToken != null && suppliedToken.isNotEmpty) {
+        CurfoxService.setSessionCredentials(
+          token: suppliedToken,
+          merchantBusinessId: suppliedMerchantId,
+        );
+      }
+      final credentials = await CurfoxService.ensureAuthToken(
+        tenant: useTenant,
+      );
+      final useMerchantId = suppliedMerchantId?.isNotEmpty == true
+          ? suppliedMerchantId
+          : credentials['merchant_business_id']?.toString();
+      if (useMerchantId == null || useMerchantId.isEmpty) {
+        throw StateError('Curfox merchant business ID is missing.');
+      }
+
+      final numericMerchantBusinessId = int.tryParse(useMerchantId);
+      if (numericMerchantBusinessId == null) {
+        throw StateError('Curfox merchant business ID must be numeric.');
+      }
+
+      final payload = CurfoxSingleOrderPayload(
+        merchantBusinessId: numericMerchantBusinessId,
+        originCityName: "Kotte",
+        originStateName: "Colombo",
+        orderNo: order.id.toString(),
+        customerName: order.customerName ?? "Customer",
+        customerAddress: order.customerAddress ?? "No Address Provided",
+        customerPhone: order.customerPhone,
+        customerSecondaryPhone: order.customerPhone2,
+        destinationCityName: targetCity,
+        destinationStateName: targetState,
+        cod: order.totalAmount.round(),
+        weight: 1.0,
+        description: "if not Contact customer call me 0779833106",
+        remark: "Please handle with care",
       );
 
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final responseBody = response.body.trim();
-        String? generatedWaybill;
+      final response = await CurfoxApiService.createSingleOrder(
+        payload: payload,
+        token: CurfoxService.authToken,
+        tenant: useTenant,
+      );
+      bookedOnCourier = true;
+      generatedWaybill = CurfoxApiService.extractWaybill(response);
 
-        // Response body may be empty per the Curfox docs
-        if (responseBody.isNotEmpty) {
-          try {
-            final responseData = jsonDecode(responseBody);
-            if (responseData is Map &&
-                responseData['data'] is List &&
-                (responseData['data'] as List).isNotEmpty) {
-              generatedWaybill = responseData['data'][0].toString();
-            }
-          } catch (e) {
-            Get.snackbar(
-              "Response Error",
-              "Courier API returned an invalid response: $e",
-              snackPosition: SnackPosition.BOTTOM,
-              backgroundColor: Colors.red[900],
-              colorText: Colors.white,
-              duration: const Duration(seconds: 8),
-            );
-          }
+      await salesCollection.doc(order.id).update({
+        "trackingNumber": generatedWaybill ?? "",
+        "courierOrderCreated": true,
+        // Stays Pending until Curfox reports a status.
+        "courierStatus": "Pending",
+        "courierPartner": "Royal Courier",
+        "courierCost": 425.0,
+        "destinationCity": targetCity,
+        "destinationState": targetState,
+        "status": "Sent",
+        "courierUpdatedAt": FieldValue.serverTimestamp(),
+      });
+
+      Get.snackbar(
+        "Success",
+        generatedWaybill != null
+            ? "Courier order created! Waybill: $generatedWaybill"
+            : "Courier order created. Waybill number needs verification.",
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.green[800],
+        colorText: Colors.white,
+        duration: const Duration(seconds: 5),
+      );
+
+      if (generatedWaybill != null) {
+        try {
+          await _pullCourierStatus(order.id!, generatedWaybill);
+        } catch (e) {
+          // The order is booked; the next sync picks the status up.
+          debugPrint('First courier sync failed: $e');
         }
-
-        await salesCollection.doc(order.id).update({
-          "trackingNumber": generatedWaybill ?? "",
-          "courierStatus": "Order Created",
-          "courierPartner": "Royal Courier",
-          "courierCost": 425.0,
-          "status": "Sent",
-          "courierUpdated": FieldValue.serverTimestamp(),
-        });
-
-        Get.snackbar(
-          "Success",
-          generatedWaybill != null
-              ? "Courier order created! Waybill: $generatedWaybill"
-              : "Courier order created. Waybill number needs verification.",
-          snackPosition: SnackPosition.BOTTOM,
-          backgroundColor: Colors.green[800],
-          colorText: Colors.white,
-          duration: const Duration(seconds: 5),
-        );
-      } else {
-        throw Exception(
-          "Curfox API Error (${response.statusCode}): ${response.body}",
-        );
       }
     } catch (e) {
       Get.snackbar(
-        "Submission Failed",
-        e.toString().replaceAll("Exception: ", ""),
+        bookedOnCourier ? "Booked, but not saved" : "Submission Failed",
+        bookedOnCourier
+            ? "Do NOT create it again. Waybill: "
+                  "${generatedWaybill ?? 'see courier portal'}. $e"
+            : e
+                  .toString()
+                  .replaceFirst("Exception: ", "")
+                  .replaceFirst("Bad state: ", ""),
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.red[900],
         colorText: Colors.white,
-        duration: const Duration(seconds: 8),
+        duration: Duration(seconds: bookedOnCourier ? 30 : 8),
       );
+    } finally {
+      _creatingCourierOrders.remove(order.id);
     }
   }
 
-  Future<void> updateOrderStatus(String orderId, String newStatus) async {
+  /// Updates the sale's status, then the courier's when [courierStatus] is
+  /// given. Returns the courier's error message if it refused the change; the
+  /// sale's own status is saved either way.
+  Future<String?> updateOrderStatus(
+    String orderId,
+    String newStatus, {
+    String? trackingNumber,
+    CurfoxMerchantStatus? courierStatus,
+  }) async {
     await salesCollection.doc(orderId).update({'status': newStatus});
-  }
+    if (courierStatus == null) return null;
 
-  // Single reusable method for fetching Curfox cities
-  Future<List<Map<String, dynamic>>> fetchCurfoxCities({
-    required String token,
-    required String tenant,
-    bool noPaginationNoFilter = false,
-  }) async {
     try {
-      final String endpoint = noPaginationNoFilter
-          ? "city?noPaginationNoFilter=1"
-          : "city?noPagination=1";
-
-      final response = await http.get(
-        Uri.parse("$_curfoxBase/$endpoint"),
-        headers: CurfoxService.headers(token: token, tenant: tenant),
+      await CurfoxApiService.updateOrderStatus(
+        waybillNumbers: [?trackingNumber],
+        status: courierStatus,
       );
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> responseData = json.decode(response.body);
-
-        if (responseData.containsKey('data') && responseData['data'] is List) {
-          List<dynamic> citiesList = responseData['data'];
-
-          return List<Map<String, dynamic>>.from(
-            citiesList.map((city) {
-              String extractedState = "Colombo";
-              if (city["state_name"] != null) {
-                extractedState = city["state_name"].toString();
-              } else if (city["state"] != null &&
-                  city["state"]["name"] != null) {
-                extractedState = city["state"]["name"].toString();
-              }
-
-              return {
-                "id": city["id"],
-                "name": city["name"].toString(),
-                "state_name": extractedState,
-              };
-            }),
-          );
-        } else {
-          throw Exception("Invalid data structure received from Curfox API");
-        }
-      } else if (response.statusCode == 401) {
-        Get.snackbar(
-          "Authentication Error",
-          "Curfox API token is invalid or expired.",
-          backgroundColor: Colors.red,
-          colorText: Colors.white,
-        );
-        throw Exception("Unauthenticated Curfox API Request");
-      } else {
-        throw Exception("Failed to load cities: ${response.statusCode}");
-      }
     } catch (e) {
-      Get.snackbar(
-        "Error",
-        "❌ Curfox API Error: $e",
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
-      rethrow;
+      return e.toString().replaceFirst('Exception: ', '');
     }
+    await salesCollection.doc(orderId).update({
+      'courierStatus': courierStatus.label,
+      'courierUpdatedAt': FieldValue.serverTimestamp(),
+    });
+    return null;
   }
 
-  // Kept so existing callers of loadCurfoxCities() don't break.
-  // Same behaviour as before: uses ?noPagination=1 and returns [] on error.
-  Future<List<Map<String, dynamic>>> loadCurfoxCities({
-    required String token,
-    required String tenant,
-  }) async {
-    try {
-      return await fetchCurfoxCities(token: token, tenant: tenant);
-    } catch (_) {
-      return [];
-    }
-  }
+  // Static because callers create a new FirestoreService each time.
+  static List<Map<String, dynamic>> cachedCurfoxCities = [];
 
-  List<Map<String, dynamic>> cachedCurfoxCities = [];
+  Future<void> syncCurfoxCities() async {
+    final cities = await CurfoxApiService.fetchCities();
 
-  // Same as before: cache uses the "noPaginationNoFilter" endpoint
-  Future<List<Map<String, dynamic>>> getCachedCities({
-    required String token,
-    required String tenant,
-  }) async {
-    if (cachedCurfoxCities.isNotEmpty) {
-      return cachedCurfoxCities;
+    final collection = _db.collection('curfox_cities');
+    final timestamp = FieldValue.serverTimestamp();
+    var batch = _db.batch();
+    var operations = 0;
+
+    for (final city in cities) {
+      final cityName = city['name'].toString();
+      final stateName = city['state_name'].toString();
+      final cityId = city['id'];
+      final docId = cityId != null
+          ? cityId.toString()
+          : base64Url.encode(utf8.encode('$stateName/$cityName'));
+
+      batch.set(collection.doc(docId), {
+        'city_name': cityName,
+        'state_name': stateName,
+        'city_id': cityId,
+        'updated_at': timestamp,
+      }, SetOptions(merge: true));
+      operations++;
+
+      if (operations == 400) {
+        await batch.commit();
+        batch = _db.batch();
+        operations = 0;
+      }
     }
-    final cities = await fetchCurfoxCities(
-      token: token,
-      tenant: tenant,
-      noPaginationNoFilter: true,
-    );
+
+    if (operations > 0) {
+      await batch.commit();
+    }
+
     cachedCurfoxCities = cities;
-    return cities;
+  }
+
+  /// All Curfox cities, fetched once per app session.
+  Future<List<Map<String, dynamic>>> getCachedCities() async {
+    if (cachedCurfoxCities.isEmpty) {
+      cachedCurfoxCities = await CurfoxApiService.fetchCities();
+    }
+    return cachedCurfoxCities;
   }
 }

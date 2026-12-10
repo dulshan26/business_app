@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
 import 'package:go_router/go_router.dart';
+import 'package:own/utils/app_notification.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Login1 extends StatefulWidget {
@@ -65,11 +67,11 @@ class _Login1State extends State<Login1> {
       if (!mounted) return;
       context.goNamed("dashboard");
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("✅ Login Successful"),
-          backgroundColor: Colors.green,
-        ),
+      Get.snackbar(
+        "Success",
+        "✅ Login Successful",
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
       );
     } on FirebaseAuthException catch (e) {
       String errorMessage;
@@ -81,8 +83,11 @@ class _Login1State extends State<Login1> {
         errorMessage = "⚠️ ${e.message}";
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMessage), backgroundColor: Colors.red),
+      Get.snackbar(
+        "Error",
+        errorMessage,
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
       );
     }
   }
@@ -197,11 +202,11 @@ class _Login1State extends State<Login1> {
                       ),
                       TextButton(
                         onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text("Register page coming soon"),
-                              backgroundColor: Colors.green,
-                            ),
+                          Get.snackbar(
+                            "Info",
+                            "Register page coming soon",
+                            backgroundColor: Colors.green,
+                            colorText: Colors.white,
                           );
                         },
                         child: Text(

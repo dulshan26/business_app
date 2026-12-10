@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
 import 'package:own/firebase/firestore.dart';
 import 'package:own/getxpac/customer/customer_model.dart';
 import 'package:own/getxpac/customer/customer_page.dart';
@@ -11,6 +11,7 @@ import 'package:own/getxpac/sales_item/item_page.dart';
 import 'package:own/getxpac/summery/banner_manager.dart';
 import 'package:own/getxpac/summery/summery.dart';
 import 'package:own/utils/sales_summery/sales_summery_controll.dart';
+import 'package:own/utils/app_notification.dart';
 
 class FrontPage extends StatelessWidget {
   const FrontPage({super.key});
@@ -331,7 +332,6 @@ class FrontPage extends StatelessWidget {
         icon: Icons.receipt_long_outlined,
         color: const Color(0xFF4269B2),
         onTap: () {
-          FirestoreService().syncAllCourierStatuses();
           Get.to(() => const OrderPage());
         },
       ),
@@ -482,7 +482,7 @@ class FrontPage extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'Courier: ${order.courierStatus?.trim().isNotEmpty == true ? order.courierStatus!.trim() : 'Not updated'}',
+                              'Courier: ${order.courierStatus?.trim().isNotEmpty == true ? order.courierStatus!.trim() : 'Pending'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
+import 'package:own/utils/app_notification.dart';
 import 'package:own/ecommerce/cart/cart_item_page.dart';
 import 'package:own/ecommerce/controller/cart_controller.dart';
 import 'package:own/ecommerce/models/product_model.dart';

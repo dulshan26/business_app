@@ -1,16 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get_core/src/get_main.dart';
-import 'package:get/get_navigation/src/extension_navigation.dart';
+import 'package:get/get_navigation/src/extension_navigation.dart'
+    hide ExtensionSnackbar;
 import 'package:get/get_rx/src/rx_types/rx_types.dart';
 import 'package:get/get_state_manager/src/simple/get_controllers.dart';
 import 'package:own/getxpac/front_page.dart';
 import 'package:own/getxpac/sales_item/item_model.dart';
+import 'package:own/utils/app_notification.dart';
 
 class SalesModel {
   final String? id;
   final String customerPhone;
-  final String? custonerPhone2;
+  final String? customerPhone2;
   final String? customerName; //
   final String? customerAddress; //
   final List<Map<String, dynamic>> items;
@@ -22,7 +24,7 @@ class SalesModel {
   final String? destinationCity;
   final String? destinationState;
   final String? courierStatus;
-  final String? courierPatner;
+  final String? courierPartner;
   final String? trackingNumber;
   final double? courierCost;
   final Timestamp? courierUpdatedAt;
@@ -41,9 +43,9 @@ class SalesModel {
     this.note,
     required this.smsSent,
     this.courierStatus,
-    this.courierPatner,
+    this.courierPartner,
     this.courierCost,
-    this.custonerPhone2,
+    this.customerPhone2,
     this.trackingNumber,
     this.courierUpdatedAt,
   });
@@ -62,9 +64,9 @@ class SalesModel {
       'note': note,
       'smsSent': smsSent,
       'courierStatus': courierStatus,
-      'courierPatner': courierPatner,
+      'courierPartner': courierPartner,
       'courierCost': courierCost,
-      'custonerPhone2': custonerPhone2,
+      'customerPhone2': customerPhone2,
       'trackingNumber': trackingNumber,
       'courierUpdatedAt': courierUpdatedAt,
     };
@@ -85,11 +87,11 @@ class SalesModel {
       note: data['note'],
       smsSent: data['smsSent'] ?? false,
       courierStatus: data['courierStatus'],
-      courierPatner: data['courierPatner'],
+      courierPartner: data['courierPartner'] ?? data['courierPatner'],
       courierCost: (data['courierCost'] ?? 0).toDouble(),
-      custonerPhone2: data['custonerPhone2'],
+      customerPhone2: data['customerPhone2'] ?? data['custonerPhone2'],
       trackingNumber: data['trackingNumber'],
-      courierUpdatedAt: data['courierUpdatedAt'],
+      courierUpdatedAt: data['courierUpdatedAt'] ?? data['courierUpdated'],
       destinationState: data['destinationState'], // ➕ Firebase එකට යන්න
     );
   }
@@ -189,11 +191,6 @@ class SalesController extends GetxController {
   }
 
   void increaseQty(int index) {
-    if (_asInt(selectedItems[index]['quantity']) >=
-        _asInt(selectedItems[index]['availableStock'])) {
-      Get.snackbar("Stock limit", "There is no more stock for this selection.");
-      return;
-    }
     selectedItems[index]['quantity'] += 1;
     selectedItems.refresh(); // GetX වලට ලිස්ට් එක update වුන බව කියන්න
     calculateTotal();
@@ -266,12 +263,12 @@ class SalesController extends GetxController {
         note: null,
         status: 'Pending',
         smsSent: false,
-        courierStatus: null,
-        courierPatner: null,
+        courierStatus: 'Pending',
+        courierPartner: null,
         courierCost: null,
         customerName: name ?? '',
         customerAddress: address ?? '',
-        custonerPhone2: phone2 ?? '',
+        customerPhone2: phone2 ?? '',
         trackingNumber: null,
         courierUpdatedAt: null,
         destinationCity: null,
@@ -326,11 +323,6 @@ class SalesController extends GetxController {
               for (final variant in variants) {
                 if (variant['name'] != variantName) continue;
                 final currentStock = _asInt(variant['stock']);
-                if (quantity > currentStock) {
-                  throw StateError(
-                    'Not enough stock for ${item['name']} ($variantName).',
-                  );
-                }
                 variantBalanceAfter = currentStock - quantity;
                 variant['stock'] = variantBalanceAfter;
                 matched = true;
@@ -350,8 +342,7 @@ class SalesController extends GetxController {
               return total +
                   variants.whereType<Map>().fold<int>(
                     0,
-                    (subtotal, variant) =>
-                        subtotal + _asInt(variant['stock']),
+                    (subtotal, variant) => subtotal + _asInt(variant['stock']),
                   );
             });
             updatedBalances[productId] = balanceAfter;
@@ -360,9 +351,6 @@ class SalesController extends GetxController {
               productId,
               () => _asInt(productData['balance'] ?? productData['stock']),
             );
-            if (quantity > currentStock) {
-              throw StateError('Not enough stock for ${item['name']}.');
-            }
             balanceAfter = currentStock - quantity;
             updatedBalances[productId] = balanceAfter;
           }
@@ -391,16 +379,17 @@ class SalesController extends GetxController {
           transaction.update(productRefs[entry.key]!, update);
         }
       });
-      Get.snackbar(
-        "Success",
-        "Sale recorded and stock updated successfully",
-        backgroundColor: Colors.green,
-        colorText: Colors.white,
-      );
-
       selectedItems.clear();
       amountController.clear();
       Get.offAll(() => const FrontPage());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Get.snackbar(
+          "Success",
+          "Sale recorded and stock updated successfully",
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+        );
+      });
     } catch (e) {
       Get.snackbar(
         "Error",
@@ -446,7 +435,7 @@ class SalesController extends GetxController {
         courierStatus: 'Pending',
         customerName: name,
         customerAddress: address,
-        custonerPhone2: phone2,
+        customerPhone2: phone2,
       );
 
       batch.set(saleRef, newSale.toMap());

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
+import 'package:own/api_handler/curfox_api_service.dart';
 import 'package:own/firebase/firestore.dart';
 import 'package:own/getxpac/customer/customer_model.dart';
 import 'package:own/getxpac/sales/sales_model.dart';
+import 'package:own/utils/app_notification.dart';
 
 class SalesOrderCard extends StatelessWidget {
   final SalesModel order;
@@ -19,6 +21,23 @@ class SalesOrderCard extends StatelessWidget {
     required this.onPdfPressed, // 👈 Required in constructor
   });
 
+  Future<void> _createCourierOrder(BuildContext context) async {
+    final destination = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => _CourierDestinationDialog(
+        initialCity: order.destinationCity,
+        initialState: order.destinationState,
+      ),
+    );
+    if (destination == null) return;
+
+    await FirestoreService().createCourierOrder(
+      order,
+      destinationCity: destination['city'],
+      destinationState: destination['state'],
+    );
+  }
+
   // 🛠️ Function to show the Status Selector Popup Dialog
   void _showStatusDialog(BuildContext context) {
     final List<String> statusOptions = [
@@ -32,9 +51,16 @@ class SalesOrderCard extends StatelessWidget {
     String localSelectedStatus = statusOptions.contains(order.status)
         ? order.status
         : 'Pending';
+    final hasWaybill = order.trackingNumber?.trim().isNotEmpty == true;
+    CurfoxMerchantStatus? localCourierStatus;
+    var isSaving = false;
 
-    Get.dialog(
-      AlertDialog(
+    // Closed with Navigator: Get.back() only dismisses an open snackbar.
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black54,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -49,32 +75,53 @@ class SalesOrderCard extends StatelessWidget {
               type: MaterialType.transparency,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                children: statusOptions.map((status) {
-                  return RadioListTile<String>(
-                    title: Text(status, style: const TextStyle(fontSize: 14)),
-                    value: status,
-                    // ignore: deprecated_member_use
-                    groupValue: localSelectedStatus,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    dense: true,
-                    activeColor: Colors.blue.shade800,
-                    // ignore: deprecated_member_use
-                    onChanged: (String? value) {
-                      if (value != null) {
-                        setDialogState(() {
-                          localSelectedStatus = value;
-                        });
-                      }
-                    },
-                  );
-                }).toList(),
+                children: [
+                  ...statusOptions.map((status) {
+                    return RadioListTile<String>(
+                      title: Text(status, style: const TextStyle(fontSize: 14)),
+                      value: status,
+                      // ignore: deprecated_member_use
+                      groupValue: localSelectedStatus,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      dense: true,
+                      activeColor: Colors.blue.shade800,
+                      // ignore: deprecated_member_use
+                      onChanged: (String? value) {
+                        if (value != null) {
+                          setDialogState(() {
+                            localSelectedStatus = value;
+                          });
+                        }
+                      },
+                    );
+                  }),
+                  if (hasWaybill)
+                    DropdownButtonFormField<CurfoxMerchantStatus?>(
+                      initialValue: localCourierStatus,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Courier status (Royal Express)',
+                      ),
+                      items: [
+                        const DropdownMenuItem(child: Text("Don't change")),
+                        ...CurfoxMerchantStatus.values.map(
+                          (status) => DropdownMenuItem(
+                            value: status,
+                            child: Text(status.label),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => localCourierStatus = value),
+                    ),
+                ],
               ),
             );
           },
         ),
         actions: [
           TextButton(
-            onPressed: () => Get.back(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
@@ -86,19 +133,31 @@ class SalesOrderCard extends StatelessWidget {
               ),
             ),
             onPressed: () async {
+              if (isSaving) return;
+              isSaving = true;
               try {
-                await FirestoreService().updateOrderStatus(
+                final courierError = await FirestoreService().updateOrderStatus(
                   order.id!,
                   localSelectedStatus,
+                  trackingNumber: order.trackingNumber,
+                  courierStatus: localCourierStatus,
                 );
 
-                Get.back();
+                if (dialogContext.mounted) Navigator.of(dialogContext).pop();
 
                 Get.snackbar(
-                  "Status Updated",
-                  "Order status changed to $localSelectedStatus successfully!",
+                  courierError == null
+                      ? "Status Updated"
+                      : "Courier refused the change",
+                  courierError == null
+                      ? "Order status changed to $localSelectedStatus successfully!"
+                      : "Your order is now $localSelectedStatus, but the courier "
+                            "status did not change: $courierError",
                   snackPosition: SnackPosition.BOTTOM,
-                  backgroundColor: Colors.green,
+                  duration: Duration(seconds: courierError == null ? 3 : 8),
+                  backgroundColor: courierError == null
+                      ? Colors.green
+                      : Colors.orange.shade800,
                   colorText: Colors.white,
                 );
 
@@ -108,6 +167,7 @@ class SalesOrderCard extends StatelessWidget {
                   );
                 }
               } catch (e) {
+                isSaving = false;
                 Get.snackbar(
                   "Error",
                   "Failed to update status: $e",
@@ -121,8 +181,6 @@ class SalesOrderCard extends StatelessWidget {
           ),
         ],
       ),
-      barrierColor: Colors.black54,
-      barrierDismissible: false,
     );
   }
 
@@ -164,7 +222,6 @@ class SalesOrderCard extends StatelessWidget {
                       children: [
                         GestureDetector(
                           onTap: () => copyToClipboard(
-                            context,
                             order.customerName ?? "Unknown",
                             "Customer Name",
                           ),
@@ -181,7 +238,6 @@ class SalesOrderCard extends StatelessWidget {
                         const SizedBox(height: 4),
                         GestureDetector(
                           onTap: () => copyToClipboard(
-                            context,
                             order.customerAddress ?? 'No Address',
                             "Customer Address",
                           ),
@@ -197,7 +253,6 @@ class SalesOrderCard extends StatelessWidget {
                         ),
                         GestureDetector(
                           onTap: () => copyToClipboard(
-                            context,
                             order.customerPhone,
                             "Customer Phone",
                           ),
@@ -274,7 +329,6 @@ class SalesOrderCard extends StatelessWidget {
                         Expanded(
                           child: GestureDetector(
                             onTap: () => copyToClipboard(
-                              context,
                               order.trackingNumber ?? 'N/A',
                               "Tracking Number",
                             ),
@@ -287,7 +341,7 @@ class SalesOrderCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          "Status: ${order.courierStatus ?? 'Pending'}",
+                          "Status: ${order.courierStatus?.trim().isNotEmpty == true ? order.courierStatus : 'Pending'}",
                           style: const TextStyle(
                             overflow: TextOverflow.ellipsis,
                             fontSize: 10,
@@ -349,23 +403,7 @@ class SalesOrderCard extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   TextButton(
-                    onPressed: () async {
-                      try {
-                        await FirestoreService().createCourierOrder(order);
-                        Get.snackbar(
-                          "Success",
-                          "Courier Order Created Successfully!",
-                          snackPosition: SnackPosition.BOTTOM,
-                        );
-                      } catch (e) {
-                        Get.snackbar(
-                          "Error",
-                          e.toString(),
-                          snackPosition: SnackPosition.BOTTOM,
-                          duration: const Duration(seconds: 30),
-                        );
-                      }
-                    },
+                    onPressed: () => _createCourierOrder(context),
                     child: const Text("Create Courier"),
                   ),
                   IconButton(
@@ -422,9 +460,175 @@ class SalesOrderCard extends StatelessWidget {
   }
 }
 
-void copyToClipboard(BuildContext context, String text, String label) {
+void copyToClipboard(String text, String label) {
   Clipboard.setData(ClipboardData(text: text));
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text("$label copied to clipboard!")));
+  Get.snackbar("Copied", "$label copied to clipboard!");
+}
+
+class _CourierDestinationDialog extends StatefulWidget {
+  final String? initialCity;
+  final String? initialState;
+
+  const _CourierDestinationDialog({
+    required this.initialCity,
+    required this.initialState,
+  });
+
+  @override
+  State<_CourierDestinationDialog> createState() =>
+      _CourierDestinationDialogState();
+}
+
+class _CourierDestinationDialogState extends State<_CourierDestinationDialog> {
+  List<Map<String, dynamic>> _cities = [];
+  String? _selectedState;
+  String? _selectedCity;
+  String? _error;
+  bool _isLoading = true;
+
+  List<String> get _availableCities =>
+      _cities
+          .where((city) => city['state_name'] == _selectedState)
+          .map((city) => city['name'] as String)
+          .toSet()
+          .toList()
+        ..sort();
+
+  List<String> get _availableStates =>
+      _cities.map((city) => city['state_name'] as String).toSet().toList()
+        ..sort();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCities();
+  }
+
+  Future<void> _loadCities() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final cities = await FirestoreService().getCachedCities();
+      final validCities = cities.where((city) {
+        return city['name'] is String &&
+            (city['name'] as String).isNotEmpty &&
+            city['state_name'] is String &&
+            (city['state_name'] as String).isNotEmpty;
+      }).toList();
+      if (validCities.isEmpty) {
+        throw StateError('No destination cities are available.');
+      }
+
+      final initialCity = widget.initialCity?.toLowerCase();
+      Map<String, dynamic>? matchedCity;
+      if (initialCity != null) {
+        for (final city in validCities) {
+          if (city['name'].toString().toLowerCase() == initialCity) {
+            matchedCity = city;
+            break;
+          }
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _cities = validCities;
+        _selectedCity = matchedCity?['name'] as String?;
+        _selectedState = matchedCity?['state_name'] as String?;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Select courier destination'),
+      content: SizedBox(
+        width: 360,
+        child: _isLoading
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : _error != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Unable to load states and cities: $_error'),
+                  TextButton(
+                    onPressed: _loadCities,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedState,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'State',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _availableStates
+                        .map(
+                          (state) => DropdownMenuItem(
+                            value: state,
+                            child: Text(state),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (state) => setState(() {
+                      _selectedState = state;
+                      _selectedCity = null;
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    // Rebuilt per state so the previous city is cleared.
+                    key: ValueKey(_selectedState),
+                    initialValue: _selectedCity,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'City',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _availableCities
+                        .map(
+                          (city) =>
+                              DropdownMenuItem(value: city, child: Text(city)),
+                        )
+                        .toList(),
+                    onChanged: (city) => setState(() => _selectedCity = city),
+                  ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _selectedState == null || _selectedCity == null
+              ? null
+              : () => Navigator.of(
+                  context,
+                ).pop({'state': _selectedState!, 'city': _selectedCity!}),
+          child: const Text('Create Courier'),
+        ),
+      ],
+    );
+  }
 }

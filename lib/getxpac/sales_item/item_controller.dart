@@ -1,7 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide ExtensionSnackbar;
 import 'package:own/getxpac/sales_item/item_model.dart';
+import 'package:own/utils/app_notification.dart';
 
 // ==========================================
 // 📜 STOCK HISTORY CONTROLLER
