@@ -1,6 +1,13 @@
 {
   "hosting": {
+    "site": "retail-e879d-admin",
     "public": "build/web",
+    "headers": [
+      {
+        "source": "**",
+        "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+      }
+    ],
     "ignore": [
       "firebase.json",
       "**/.*",
