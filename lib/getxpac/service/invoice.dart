@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:own/getxpac/sales/item_selection.dart';
 import 'package:own/getxpac/sales/sales_model.dart';
 import 'package:printing/printing.dart';
 
@@ -198,7 +199,13 @@ class InvoicePdfService {
                       return pw.TableRow(
                         children: [
                           _buildCell('$index', align: pw.TextAlign.center),
-                          _buildCell(item['name']?.toString() ?? 'Item'),
+                          _buildCell(() {
+                            final name = item['name']?.toString() ?? 'Item';
+                            final selection = itemSelectionLabel(item);
+                            return selection.isEmpty
+                                ? name
+                                : '$name\n$selection';
+                          }()),
                           _buildCell('$itemQty', align: pw.TextAlign.center),
                           _buildCell(
                             currencyFormat

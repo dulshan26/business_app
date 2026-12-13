@@ -2,12 +2,32 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Allow CRUD only for authenticated users
+    // Staff are accounts listed in staff/{uid}. Being signed in is not enough:
+    // anyone can create a Firebase account with the public web API key.
+    function isStaff() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
     match /{document=**} {
-      allow create: if request.auth != null;
-      allow read: if request.auth != null;
-      allow update: if request.auth != null;
-      allow delete: if request.auth != null;
+      allow read: if isStaff();
+    }
+
+    // Everything except the staff list, which is managed in the Firebase console.
+    match /{collection}/{document=**} {
+      allow write: if isStaff() && collection != 'staff';
+    }
+
+    // Public catalogue, read by the shops without signing in.
+    // stock/{id}/transactions stays staff-only.
+    match /stock/{itemId} {
+      allow read: if true;
+    }
+    match /products/{productId} {
+      allow read: if true;
+    }
+    match /banners/{bannerId} {
+      allow read: if true;
     }
   }
 }

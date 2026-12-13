@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart' hide ExtensionSnackbar;
+import 'package:own/getxpac/sales/item_selection.dart';
 import 'package:own/firebase/firestore.dart';
 import 'package:own/getxpac/sales/sales_model.dart';
 import 'package:own/utils/app_notification.dart';
@@ -327,20 +328,7 @@ class _SalesEditPageState extends State<SalesEditPage> {
                           double.tryParse(item['price'].toString()) ?? 0.0;
                       int itemQty =
                           int.tryParse(item['quantity'].toString()) ?? 1;
-                      final optionName =
-                          (item['optionName'] ?? item['option_name'])
-                              ?.toString()
-                              .trim();
-                      final variantName =
-                          (item['variantName'] ?? item['variant_name'])
-                              ?.toString()
-                              .trim();
-                      final selectionDetails = [
-                        if (optionName?.isNotEmpty == true)
-                          'Option: $optionName',
-                        if (variantName?.isNotEmpty == true)
-                          'Variant: $variantName',
-                      ].join(' · ');
+                      final selectionDetails = itemSelectionLabel(item);
 
                       return Card(
                         margin: const EdgeInsets.symmetric(vertical: 4),
@@ -514,7 +502,8 @@ class _SalesEditPageState extends State<SalesEditPage> {
     try {
       await FirestoreService().updateSalesOrder(widget.sales.id!, updatedData);
       if (mounted) {
-        Get.back();
+        // Not Get.back(): it only dismisses an open snackbar.
+        Navigator.of(context).pop();
         Get.snackbar(
           "Success",
           "Order updated successfully!",
@@ -523,7 +512,6 @@ class _SalesEditPageState extends State<SalesEditPage> {
           colorText: Colors.white,
         );
       }
-      Get.back(); // Save කරලා පසුපසට යන්න
     } catch (e) {
       Get.snackbar(
         "Error",

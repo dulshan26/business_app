@@ -32,17 +32,13 @@ Set the following variables in your active environment before use:
 | `merchant_business_id` | Auto-populated after running **Generate Token** |
 | `auth_secret_18sb` | Auto-populated after running **Generate Token** (Bearer token) |
 
-The Flutter app reads the merchant hash from the `CURFOX_HASH` compile-time
-environment value. Provide it when running or building the app, for example:
+The merchant hash is stored only as a Firebase Functions secret and used by
+`functions/curfox.js`. Set it, then deploy:
 
 ```sh
-flutter run --dart-define=CURFOX_HASH="your-merchant-hash"
-flutter build web --dart-define=CURFOX_HASH="your-merchant-hash"
+firebase functions:secrets:set CURFOX_HASH
+firebase deploy --only functions
 ```
-
-Do not commit the merchant hash. Compile-time values are included in the
-client app, so this does not protect the hash from users of a distributed app;
-use a trusted backend to keep the credential private.
 
 ## Authentication
 
