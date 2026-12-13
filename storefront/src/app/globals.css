@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-brand: #1f4fd8;
+  --color-brand-dark: #1a3a9e;
+  --color-brand-soft: #e8eefc;
+  --color-ink: #1f2328;
+  --color-muted: #667085;
+  --color-line: #e7e9ee;
+  --color-surface: #f6f7f9;
+  --color-wa: #0f8a5f;
+  --font-sans: var(--font-geist-sans);
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.prose-desc {
+  white-space: pre-line;
+  line-height: 1.7;
+}

@@ -1,0 +1,29 @@
+export const SITE = {
+  name: "Techtonic",
+  tagline: "Tech gadgets, delivered island-wide",
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://techtonic.lk",
+  phoneDisplay: "+94 77 98 33106",
+  phoneTel: "+94779833106",
+  whatsapp: "94779833106",
+  email: "infor.smartfinance@gmail.com",
+  address: "No 95/B, Dharmashoka mawatha, Aruppola, Kandy, Sri Lanka",
+  social: {
+    facebook: "https://facebook.com/SHSLHome",
+    instagram: "https://www.instagram.com/shslhome/",
+    youtube: "https://www.youtube.com/channel/UCT8PnqSYLSlIGf1772coX-g",
+  },
+  deliveryFee: 400,
+  freeDeliveryOver: 200000,
+  lowStockAt: 5,
+} as const;
+
+export const FIREBASE = {
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "retail-e879d",
+  apiKey:
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY ??
+    "AIzaSyCobSWt64hSBtYAVLPtdo_cf9mMZg-XUI4",
+} as const;
+
+export function whatsappLink(message: string) {
+  return `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(message)}`;
+}
