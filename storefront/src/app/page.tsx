@@ -18,60 +18,57 @@ export default async function HomePage() {
 
   return (
     <>
-      <section className="bg-brand-soft">
-        <div className="mx-auto grid max-w-6xl items-center gap-6 px-4 py-10 md:grid-cols-2">
-          <div>
-            <p className="text-sm text-brand-dark">{SITE.tagline}</p>
-            <h1 className="mt-2 text-3xl font-semibold leading-tight md:text-4xl">
+      <section className="relative overflow-hidden bg-ink">
+        {banner?.image && (
+          <Image
+            src={banner.image}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-right"
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-r from-black/95 via-black/90 via-55% to-black/25" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-4 px-4 py-6 md:grid-cols-[1.1fr_1fr] md:py-8">
+          <div className="text-white">
+            <p className="text-xs text-white/80">{SITE.tagline}</p>
+            <h1 className="mt-1 text-2xl font-semibold leading-tight md:text-3xl">
               {banner?.title || "Tech gadgets and smart home essentials"}
             </h1>
-            <p className="mt-3 text-muted">
+            <p className="mt-1 text-sm text-white/85">
               {banner?.subtitle || "Control your lights and appliances from your phone."}
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/shop" className="rounded-lg bg-brand px-5 py-3 text-sm font-medium text-white hover:bg-brand-dark">
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href="/shop" className="rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-dark">
                 Shop now
               </Link>
               <a
                 href={whatsappLink("Hi, I need help choosing a smart switch.")}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-lg border border-brand-dark px-5 py-3 text-sm font-medium text-brand-dark"
+                className="rounded-lg border border-white/70 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
               >
                 Order on WhatsApp
               </a>
             </div>
           </div>
-          <div>
-            <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-white/60">
-              {banner?.image && (
-                <Image
-                  src={banner.image}
-                  alt={banner.title || "Featured products"}
-                  fill
-                  priority
-                  sizes="(min-width: 768px) 560px, 100vw"
-                  className="object-cover"
-                />
+          {[banner?.product1, banner?.product2].some((p) => p?.image) && (
+            <div className="grid grid-cols-2 gap-3">
+              {[banner?.product1, banner?.product2].map(
+                (p, i) =>
+                  p?.image && (
+                    <Link
+                      key={i}
+                      href={p.id ? `/product/${p.id}` : "/shop"}
+                      className="relative aspect-[16/10] overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-white/30 transition hover:scale-[1.02]"
+                    >
+                      <Image src={p.image} alt="Featured product" fill sizes="(min-width: 768px) 280px, 45vw" className="object-cover" />
+                    </Link>
+                  ),
               )}
             </div>
-            {[banner?.product1, banner?.product2].some((p) => p?.image) && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                {[banner?.product1, banner?.product2].map(
-                  (p, i) =>
-                    p?.image && (
-                      <Link
-                        key={i}
-                        href={p.id ? `/product/${p.id}` : "/shop"}
-                        className="relative aspect-[16/9] overflow-hidden rounded-xl bg-white"
-                      >
-                        <Image src={p.image} alt="Featured product" fill sizes="280px" className="object-cover" />
-                      </Link>
-                    ),
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </section>
 
