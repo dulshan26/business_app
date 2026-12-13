@@ -334,3 +334,269 @@ Tracking: ${newData.trackingNumber || "N/A"}
   }
 );
 
+
+/* -----------------------------------------------------
+   4️⃣ PLACE WEB ORDER (React shop checkout)
+   Callable from the shop. Prices and stock are read here,
+   inside a transaction, never trusted from the browser.
+   Writes the same shape as SalesController.saveSalesTransaction
+   (lib/getxpac/sales/sales_model.dart) with status "Web Sales".
+----------------------------------------------------- */
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+
+const WEB_DELIVERY_FEE = 400; // same flat fee as the Flutter shop (cart_controller.dart)
+const MAX_LINES = 50;
+const MAX_QTY_PER_LINE = 100;
+const PHONE_RE = /^(?:\+94|94|0)\d{9}$/;
+
+const asInt = (v) => {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v);
+  const n = parseInt(String(v ?? ""), 10);
+  return Number.isFinite(n) ? n : 0;
+};
+const asNumberOrNull = (v) => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  const n = parseFloat(String(v ?? ""));
+  return Number.isFinite(n) ? n : null;
+};
+const cleanText = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const cleanPhone = (v) => (typeof v === "string" ? v.replace(/[\s-]/g, "") : "");
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Same normalisation as ItemModel.fromMap(...).options.map(toMap) in Flutter:
+ * nested options[].variants[] win; legacy options[].values are priced and
+ * stocked from the legacy variants[] combinations.
+ * @param {object} data stock document data
+ * @return {Array<{name: string, variants: Array<{name: string, price: (number|null), stock: number}>}>}
+ */
+function normalizeOptions(data) {
+  const legacy = Array.isArray(data.variants) ? data.variants.filter(isRecord) : [];
+  const options = Array.isArray(data.options) ? data.options.filter(isRecord) : [];
+  return options.map((option) => {
+    const name = String(option.name ?? "");
+    if (Array.isArray(option.variants)) {
+      return {
+        name,
+        variants: option.variants.filter(isRecord).map((v) => ({
+          name: String(v.name ?? v.value ?? ""),
+          price: asNumberOrNull(v.price),
+          stock: asInt(v.stock),
+        })),
+      };
+    }
+    const values = Array.isArray(option.values) ? option.values.filter((x) => x != null).map(String) : [];
+    return {
+      name,
+      variants: values.map((value) => {
+        const matching = legacy.filter((combo) =>
+          combo.isActive !== false &&
+          isRecord(combo.attributes) &&
+          String(combo.attributes[name] ?? "") === value);
+        const price = matching.map((c) => asNumberOrNull(c.price)).find((p) => p !== null);
+        return {
+          name: value,
+          price: price === undefined ? null : price,
+          stock: matching.reduce((t, c) => t + asInt(c.stock), 0),
+        };
+      }),
+    };
+  });
+}
+
+/**
+ * Validate and clean the callable payload.
+ * @param {*} data request.data
+ * @return {{customer: object, lines: Array<object>}}
+ */
+function parseWebOrderInput(data) {
+  if (!isRecord(data) || !isRecord(data.customer) || !Array.isArray(data.lines)) {
+    throw new HttpsError("invalid-argument", "Order details are missing.");
+  }
+  const customer = {
+    name: cleanText(data.customer.name, 100),
+    phone: cleanPhone(data.customer.phone),
+    phone2: cleanPhone(data.customer.phone2),
+    address: cleanText(data.customer.address, 500),
+  };
+  if (customer.name.length < 2) throw new HttpsError("invalid-argument", "Enter your name.");
+  if (!PHONE_RE.test(customer.phone)) throw new HttpsError("invalid-argument", "Enter a valid phone number.");
+  if (customer.phone2 && !PHONE_RE.test(customer.phone2)) {
+    throw new HttpsError("invalid-argument", "Enter a valid second phone number, or leave it empty.");
+  }
+  if (customer.address.length < 5) throw new HttpsError("invalid-argument", "Enter your delivery address.");
+
+  if (data.lines.length === 0) throw new HttpsError("invalid-argument", "Your cart is empty.");
+  if (data.lines.length > MAX_LINES) throw new HttpsError("invalid-argument", "Too many items in one order.");
+
+  const lines = data.lines.map((line) => {
+    if (!isRecord(line)) throw new HttpsError("invalid-argument", "Invalid cart item.");
+    const productId = cleanText(line.productId, 200);
+    const optionName = line.optionName == null || line.optionName === "" ? null : cleanText(line.optionName, 200);
+    const variantName = line.variantName == null || line.variantName === "" ? null : cleanText(line.variantName, 200);
+    const quantity = line.quantity;
+    if (!productId || productId.includes("/")) throw new HttpsError("invalid-argument", "Invalid product.");
+    if ((optionName === null) !== (variantName === null)) {
+      throw new HttpsError("invalid-argument", "Choose an option for every item.");
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_LINE) {
+      throw new HttpsError("invalid-argument", "Invalid quantity.");
+    }
+    return { productId, optionName, variantName, quantity };
+  });
+  return { customer, lines };
+}
+
+exports.placeWebOrder = onCall({ region: "asia-south1" }, async (request) => {
+  const { customer, lines } = parseWebOrderInput(request.data);
+  const db = admin.firestore();
+  const { FieldValue } = admin.firestore;
+
+  const saleRef = db.collection("sales_new").doc();
+  const summaryRef = db.collection("sales_summary").doc("overall");
+  const productIds = [...new Set(lines.map((l) => l.productId))];
+  const productRefs = new Map(productIds.map((id) => [id, db.collection("stock").doc(id)]));
+
+  try {
+    const totalAmount = await db.runTransaction(async (t) => {
+      // ---- reads (all before any write) ----
+      const snaps = new Map();
+      for (const [id, ref] of productRefs) snaps.set(id, await t.get(ref));
+      const customerSnap = await t.get(
+        db.collection("customers").where("phone", "==", customer.phone).limit(1),
+      );
+
+      // ---- price + stock check ----
+      const optionsByProduct = new Map(); // productId -> normalised options (mutated as we go)
+      const balances = new Map(); // productId -> balance after
+      const saleItems = [];
+      const stockMoves = [];
+      let subtotal = 0;
+
+      for (const line of lines) {
+        const snap = snaps.get(line.productId);
+        const data = snap.exists ? snap.data() : null;
+        if (!data || data.isActive === false) {
+          throw new HttpsError("failed-precondition", "An item in your cart is no longer available.");
+        }
+        const itemName = String(data.item_name ?? data.name ?? "Item");
+        const basePrice = asNumberOrNull(data.price) ?? 0;
+        let unitPrice;
+        let balanceAfter;
+        let variantBalanceAfter = 0;
+
+        if (line.optionName !== null) {
+          if (!optionsByProduct.has(line.productId)) {
+            optionsByProduct.set(line.productId, normalizeOptions(data));
+          }
+          const options = optionsByProduct.get(line.productId);
+          const option = options.find((o) => o.name === line.optionName);
+          const variant = option && option.variants.find((v) => v.name === line.variantName);
+          if (!variant) {
+            throw new HttpsError("failed-precondition", `The option you chose for ${itemName} is no longer available.`);
+          }
+          if (variant.stock < line.quantity) {
+            throw new HttpsError("failed-precondition",
+              `Only ${Math.max(0, variant.stock)} left of ${itemName} (${line.variantName}).`);
+          }
+          variant.stock -= line.quantity;
+          variantBalanceAfter = variant.stock;
+          unitPrice = variant.price ?? basePrice;
+          balanceAfter = options.reduce(
+            (total, o) => total + o.variants.reduce((s, v) => s + v.stock, 0), 0);
+        } else {
+          if (normalizeOptions(data).some((o) => o.variants.length > 0)) {
+            throw new HttpsError("failed-precondition", `Choose an option for ${itemName}.`);
+          }
+          const current = balances.has(line.productId) ?
+            balances.get(line.productId) :
+            asInt(data.balance ?? data.stock);
+          if (current < line.quantity) {
+            throw new HttpsError("failed-precondition", `Only ${Math.max(0, current)} left of ${itemName}.`);
+          }
+          balanceAfter = current - line.quantity;
+          unitPrice = basePrice;
+        }
+        balances.set(line.productId, balanceAfter);
+
+        if (!(unitPrice > 0)) {
+          throw new HttpsError("failed-precondition", `${itemName} can't be ordered online right now.`);
+        }
+        subtotal += unitPrice * line.quantity;
+        saleItems.push({
+          id: line.productId,
+          name: itemName,
+          quantity: line.quantity,
+          price: unitPrice,
+          optionName: line.optionName,
+          variantName: line.variantName,
+        });
+        stockMoves.push({ line, itemName, balanceAfter, variantBalanceAfter });
+      }
+
+      const total = Math.round((subtotal + WEB_DELIVERY_FEE) * 100) / 100;
+
+      // ---- writes ----
+      t.set(saleRef, {
+        customerPhone: customer.phone,
+        customerName: customer.name,
+        customerAddress: customer.address,
+        customerPhone2: customer.phone2,
+        destinationCity: null,
+        destinationState: null,
+        items: saleItems,
+        totalAmount: total,
+        deliveryFee: WEB_DELIVERY_FEE,
+        createdAt: FieldValue.serverTimestamp(),
+        status: "Web Sales",
+        note: null,
+        smsSent: false,
+        courierStatus: "Pending",
+        courierPartner: null,
+        courierCost: null,
+        trackingNumber: null,
+        courierUpdatedAt: null,
+        source: "web-shop",
+      });
+
+      t.set(summaryRef, {
+        total_revenue: FieldValue.increment(total),
+        total_orders: FieldValue.increment(1),
+        last_updated: FieldValue.serverTimestamp(),
+      }, { merge: true });
+
+      for (const move of stockMoves) {
+        t.set(productRefs.get(move.line.productId).collection("transactions").doc(), {
+          quantity: move.line.quantity,
+          type: "out",
+          note: `Web Sales Transaction (Order: ${saleRef.id})`,
+          timestamp: FieldValue.serverTimestamp(),
+          item_name: move.itemName,
+          balance_after: move.balanceAfter,
+          option_name: move.line.optionName,
+          variant_name: move.line.variantName,
+          variant_balance_after: move.variantBalanceAfter,
+        });
+      }
+
+      for (const [id, balance] of balances) {
+        const update = { balance, updated_at: FieldValue.serverTimestamp() };
+        if (optionsByProduct.has(id)) update.options = optionsByProduct.get(id);
+        t.update(productRefs.get(id), update);
+      }
+
+      // Same fields the Flutter checkout writes (web_customer_data.dart).
+      const customerDoc = { name: customer.name, phone: customer.phone, phone2: customer.phone2, address: customer.address };
+      if (customerSnap.empty) t.set(db.collection("customers").doc(), customerDoc);
+      else t.update(customerSnap.docs[0].ref, customerDoc);
+
+      return total;
+    });
+
+    return { orderId: saleRef.id, totalAmount };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    console.error("placeWebOrder failed:", error);
+    throw new HttpsError("internal", "Couldn't place your order. Try again.");
+  }
+});
