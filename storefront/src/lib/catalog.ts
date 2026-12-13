@@ -1,6 +1,6 @@
 import { cacheLife } from "next/cache";
 import { getDoc, listDocs, type RawDoc } from "./firestore";
-import type { HeroBanner, Product, ProductOption, Variant } from "./types";
+import type { ChoiceGroup, HeroBanner, Product } from "./types";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => {
@@ -12,68 +12,49 @@ const rec = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-function variantKey(attributes: Record<string, string>) {
-  return Object.entries(attributes)
-    .map(([k, v]) => `${k}=${v}`)
-    .join("::");
-}
-
-function nestedVariants(rawOptions: unknown[], basePrice: number) {
-  const options = rawOptions.map((o) => {
-    const opt = rec(o);
-    return {
-      name: str(opt.name),
-      values: list(opt.variants).map((v) => {
-        const variant = rec(v);
-        return {
-          name: str(variant.name ?? variant.value),
-          price: variant.price == null ? null : num(variant.price),
-          stock: num(variant.stock),
-        };
-      }),
-    };
-  });
-  if (options.length === 0 || options.some((o) => o.values.length === 0)) {
-    return { options: [] as ProductOption[], variants: [] as Variant[] };
-  }
-  const variants: Variant[] = [];
-  const walk = (i: number, attrs: Record<string, string>, price: number, stock: number) => {
-    if (i === options.length) {
-      variants.push({ key: variantKey(attrs), attributes: attrs, price, stock });
-      return;
-    }
-    for (const value of options[i].values) {
-      walk(
-        i + 1,
-        { ...attrs, [options[i].name]: value.name },
-        price + (value.price ?? basePrice),
-        Math.min(stock, value.stock),
-      );
-    }
-  };
-  walk(0, {}, 0, Number.MAX_SAFE_INTEGER);
-  return {
-    options: options.map((o) => ({ name: o.name, values: o.values.map((v) => v.name) })),
-    variants,
-  };
-}
-
-function flatVariants(rawOptions: unknown[], rawVariants: unknown[]) {
-  const options = rawOptions
-    .map((o) => {
-      const opt = rec(o);
-      return { name: str(opt.name), values: list(opt.values).map(str).filter(Boolean) };
+function nestedGroups(rawOptions: unknown[], basePrice: number): ChoiceGroup[] {
+  return rawOptions
+    .map((o) => rec(o))
+    .filter((opt) => Array.isArray(opt.variants))
+    .map((opt) => {
+      const group = str(opt.name);
+      return {
+        title: group,
+        choices: list(opt.variants).map((v) => {
+          const choice = rec(v);
+          const name = str(choice.name ?? choice.value);
+          return {
+            key: `${group}::${name}`,
+            label: name,
+            attributes: { [group]: name },
+            price: choice.price == null ? basePrice : num(choice.price),
+            stock: num(choice.stock),
+          };
+        }),
+      };
     })
-    .filter((o) => o.name && o.values.length);
-  const variants = rawVariants
+    .filter((g) => g.choices.length > 0);
+}
+
+function flatGroups(rawVariants: unknown[]): ChoiceGroup[] {
+  const choices = rawVariants
     .map((v) => rec(v))
     .filter((v) => v.isActive !== false)
-    .map((v) => {
+    .map((v, i) => {
       const attributes: Record<string, string> = {};
       for (const [k, val] of Object.entries(rec(v.attributes))) attributes[k] = String(val);
-      return { key: variantKey(attributes), attributes, price: num(v.price), stock: num(v.stock) };
+      const label = Object.entries(attributes)
+        .map(([k, val]) => `${k}: ${val}`)
+        .join(", ");
+      return {
+        key: str(v.id) || `variant-${i}`,
+        label: label || `Option ${i + 1}`,
+        attributes,
+        price: num(v.price),
+        stock: num(v.stock),
+      };
     });
-  return { options, variants };
+  return choices.length ? [{ title: null, choices }] : [];
 }
 
 function toProduct({ id, data }: RawDoc): Product | null {
@@ -84,9 +65,9 @@ function toProduct({ id, data }: RawDoc): Product | null {
   const basePrice = num(data.price);
   const rawOptions = list(data.options);
   const isNested = rawOptions.some((o) => Array.isArray(rec(o).variants));
-  const { options, variants } = isNested
-    ? nestedVariants(rawOptions, basePrice)
-    : flatVariants(rawOptions, list(data.variants));
+  const groups = isNested
+    ? nestedGroups(rawOptions, basePrice)
+    : flatGroups(list(data.variants));
 
   const images: string[] = [];
   const main = str(data.main_image);
@@ -96,26 +77,30 @@ function toProduct({ id, data }: RawDoc): Product | null {
     if (url && !images.includes(url)) images.push(url);
   }
 
-  const hasVariants = options.length > 0 && variants.length > 0;
-  const inStockPrices = variants.filter((v) => v.stock > 0).map((v) => v.price);
-  const allPrices = variants.map((v) => v.price);
-  const fromPrice = hasVariants
-    ? Math.min(...(inStockPrices.length ? inStockPrices : allPrices))
-    : basePrice;
+  const choices = groups.flatMap((g) => g.choices);
+  const hasChoices = choices.length > 0;
+  const inStock = choices.filter((c) => c.stock > 0);
+  const priced = inStock.length ? inStock : choices;
+  const prices = priced.map((c) => c.price);
+  const fromPrice = hasChoices ? Math.min(...prices) : basePrice;
 
   return {
     id,
     name,
     description: str(data.description),
+    descriptionImages: list(data.description_images).map(str).filter(Boolean),
     category: str(data.category) || "General",
     images,
     price: basePrice,
     fromPrice,
-    stock: hasVariants
-      ? variants.reduce((total, v) => total + Math.max(v.stock, 0), 0)
-      : num(data.balance ?? data.stock),
-    options: hasVariants ? options : [],
-    variants: hasVariants ? variants : [],
+    hasDifferentPrices: hasChoices && Math.max(...prices) !== Math.min(...prices),
+    // Same as Flutter: nested options use the item's own balance, flat variants add up.
+    stock: !hasChoices
+      ? num(data.balance ?? data.stock)
+      : isNested
+        ? num(data.balance ?? data.stock)
+        : inStock.reduce((total, c) => total + c.stock, 0),
+    groups,
     updatedAt: num(data.updated_at ?? data.created_at),
   };
 }
@@ -153,5 +138,7 @@ export async function getHeroBanner(): Promise<HeroBanner | null> {
 }
 
 export function isInStock(p: Product) {
-  return p.variants.length ? p.variants.some((v) => v.stock > 0) : p.stock > 0;
+  return p.groups.length
+    ? p.groups.some((g) => g.choices.some((c) => c.stock > 0))
+    : p.stock > 0;
 }

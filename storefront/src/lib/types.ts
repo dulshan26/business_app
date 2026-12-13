@@ -1,23 +1,28 @@
-export type Variant = {
+export type Choice = {
   key: string;
+  label: string;
   attributes: Record<string, string>;
   price: number;
   stock: number;
 };
 
-export type ProductOption = { name: string; values: string[] };
+export type ChoiceGroup = {
+  title: string | null;
+  choices: Choice[];
+};
 
 export type Product = {
   id: string;
   name: string;
   description: string;
+  descriptionImages: string[];
   category: string;
   images: string[];
   price: number;
   fromPrice: number;
+  hasDifferentPrices: boolean;
   stock: number;
-  options: ProductOption[];
-  variants: Variant[];
+  groups: ChoiceGroup[];
   updatedAt: number;
 };
 

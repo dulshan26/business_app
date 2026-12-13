@@ -5,7 +5,7 @@ import type { Product } from "@/lib/types";
 import StockBadge from "./StockBadge";
 
 export default function ProductCard({ product }: { product: Product }) {
-  const hasRange = product.variants.length > 1;
+  const hasRange = product.hasDifferentPrices;
   return (
     <Link
       href={`/product/${product.id}`}

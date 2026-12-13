@@ -104,6 +104,15 @@ async function ProductDetail({ params }: { params: Params }) {
         </section>
       )}
 
+      {product.descriptionImages.length > 0 && (
+        <section className="mx-auto mt-6 flex max-w-3xl flex-col gap-3">
+          {product.descriptionImages.map((src) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={src} src={src} alt={product.name} loading="lazy" className="w-full rounded-lg" />
+          ))}
+        </section>
+      )}
+
       {related.length > 0 && (
         <section className="mt-10 border-t border-line pt-6">
           <h2 className="text-lg font-semibold">You may also like</h2>
