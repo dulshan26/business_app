@@ -307,6 +307,23 @@ class SalesOrderCard extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                      if (order.paymentStatus != null)
+                        Text(
+                          order.isPaid
+                              ? "Paid by card"
+                              : order.paymentStatus == 'Chargeback'
+                              ? "Card payment reversed"
+                              : "Cash on delivery",
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: order.isPaid
+                                ? Colors.green.shade800
+                                : order.paymentStatus == 'Chargeback'
+                                ? Colors.red.shade800
+                                : Colors.grey.shade700,
+                          ),
+                        ),
                     ],
                   ),
                 ],

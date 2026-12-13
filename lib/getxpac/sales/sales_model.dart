@@ -29,6 +29,11 @@ class SalesModel {
   final double? courierCost;
   final Timestamp? courierUpdatedAt;
 
+  /// Set by storefront orders: 'Card' or 'COD', and 'Paid', 'Unpaid' or
+  /// 'Chargeback'. Written only by the server.
+  final String? paymentMethod;
+  final String? paymentStatus;
+
   SalesModel({
     this.id,
     required this.customerPhone,
@@ -48,7 +53,11 @@ class SalesModel {
     this.customerPhone2,
     this.trackingNumber,
     this.courierUpdatedAt,
+    this.paymentMethod,
+    this.paymentStatus,
   });
+
+  bool get isPaid => paymentStatus == 'Paid';
 
   Map<String, dynamic> toMap() {
     return {
@@ -69,6 +78,8 @@ class SalesModel {
       'customerPhone2': customerPhone2,
       'trackingNumber': trackingNumber,
       'courierUpdatedAt': courierUpdatedAt,
+      'paymentMethod': ?paymentMethod,
+      'paymentStatus': ?paymentStatus,
     };
   }
 
@@ -93,6 +104,8 @@ class SalesModel {
       trackingNumber: data['trackingNumber'],
       courierUpdatedAt: data['courierUpdatedAt'] ?? data['courierUpdated'],
       destinationState: data['destinationState'], // ➕ Firebase එකට යන්න
+      paymentMethod: data['paymentMethod'],
+      paymentStatus: data['paymentStatus'],
     );
   }
 }

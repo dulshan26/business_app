@@ -61,6 +61,11 @@ const tests = {
     assert.equal("courierBookingAt" in saved, false);
     await assert.rejects(run(curfox.curfoxCreateOrder, { saleId: "a", ...dest }), { code: "already-exists" });
   },
+  async "a card-paid order is booked with nothing to collect"() {
+    await db.doc("sales_new/paid").set({ ...order, paymentStatus: "Paid" });
+    await run(curfox.curfoxCreateOrder, { saleId: "paid", ...dest });
+    assert.equal(calls.find((c) => c.url.includes("/order/single")).data.order_data[0].cod, 0);
+  },
   async "two taps at once book one delivery"() {
     await db.doc("sales_new/b").set(order);
     const results = await Promise.allSettled([1, 2].map(() => run(curfox.curfoxCreateOrder, { saleId: "b", ...dest })));

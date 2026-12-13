@@ -181,7 +181,8 @@ exports.curfoxCreateOrder = onCall(callOptions, async (request) => {
         ...(phone2 ? { customer_secondary_phone: phone2 } : {}),
         destination_city_name: city,
         destination_state_name: state,
-        cod: Math.round(Number(sale.totalAmount) || 0),
+        // Card orders are paid already: the courier must not collect again.
+        cod: sale.paymentStatus === "Paid" ? 0 : Math.round(Number(sale.totalAmount) || 0),
         weight: 1,
         description: "if not Contact customer call me 0779833106",
         remark: "Please handle with care",
