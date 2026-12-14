@@ -442,8 +442,7 @@ class _SalesEditPageState extends State<SalesEditPage> {
               totalAmountController,
               "Total Amount (Rs.)",
               Icons.attach_money,
-              keyboardType: TextInputType.number,
-              readOnly: true,
+              keyboardType: TextInputType.numberWithOptions(decimal: true),
             ),
             const SizedBox(height: 24),
 
@@ -499,27 +498,38 @@ class _SalesEditPageState extends State<SalesEditPage> {
       'updatedAt': FieldValue.serverTimestamp(),
     };
 
+    // Close the page right away and save in the background. The messenger
+    // outlives this page, so the result shows on the orders list without
+    // blocking taps.
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text("Saving order…"),
+        duration: Duration(seconds: 30),
+      ),
+    );
+
     try {
       await FirestoreService().updateSalesOrder(widget.sales.id!, updatedData);
-      if (mounted) {
-        // Not Get.back(): it only dismisses an open snackbar.
-        Navigator.of(context).pop();
-        Get.snackbar(
-          "Success",
-          "Order updated successfully!",
-          snackPosition: SnackPosition.BOTTOM,
-          backgroundColor: Colors.green,
-          colorText: Colors.white,
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text("Order updated"),
+            backgroundColor: Colors.green,
+          ),
         );
-      }
     } catch (e) {
-      Get.snackbar(
-        "Error",
-        "Failed to update: $e",
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text("Update failed: $e"),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 6),
+          ),
+        );
     }
   }
 
