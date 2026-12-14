@@ -4,6 +4,7 @@ import 'package:get/get.dart' hide ExtensionSnackbar;
 import 'package:own/api_handler/curfox_api_service.dart';
 import 'package:own/firebase/firestore.dart';
 import 'package:own/getxpac/customer/customer_model.dart';
+import 'package:own/getxpac/sales/item_selection.dart';
 import 'package:own/getxpac/sales/sales_model.dart';
 import 'package:own/utils/app_notification.dart';
 
@@ -33,8 +34,8 @@ class SalesOrderCard extends StatelessWidget {
 
     await FirestoreService().createCourierOrder(
       order,
-      destinationCity: destination['city'],
-      destinationState: destination['state'],
+      destinationCity: destination['city']!,
+      destinationState: destination['state']!,
     );
   }
 
@@ -139,7 +140,6 @@ class SalesOrderCard extends StatelessWidget {
                 final courierError = await FirestoreService().updateOrderStatus(
                   order.id!,
                   localSelectedStatus,
-                  trackingNumber: order.trackingNumber,
                   courierStatus: localCourierStatus,
                 );
 
@@ -188,7 +188,7 @@ class SalesOrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     String lastUpdate = order.courierUpdatedAt != null
         ? "${order.courierUpdatedAt!.toDate().hour}:${order.courierUpdatedAt!.toDate().minute.toString().padLeft(2, '0')}"
-        : "Not synced";
+        : "Not yet";
 
     final bool isWebSale = order.status == 'Web Sales';
     final Color badgeBgColor = isWebSale
@@ -307,6 +307,23 @@ class SalesOrderCard extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                      if (order.paymentStatus != null)
+                        Text(
+                          order.isPaid
+                              ? "Paid by card"
+                              : order.paymentStatus == 'Chargeback'
+                              ? "Card payment reversed"
+                              : "Cash on delivery",
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: order.isPaid
+                                ? Colors.green.shade800
+                                : order.paymentStatus == 'Chargeback'
+                                ? Colors.red.shade800
+                                : Colors.grey.shade700,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -333,7 +350,7 @@ class SalesOrderCard extends StatelessWidget {
                               "Tracking Number",
                             ),
                             child: Text(
-                              "Tracking: ${order.trackingNumber ?? 'N/A'}",
+                              "Tracking: ${order.trackingNumber?.trim().isNotEmpty == true ? order.trackingNumber : 'N/A'}",
                               style: const TextStyle(fontSize: 12),
                               maxLines: 1,
                             ),
@@ -354,7 +371,7 @@ class SalesOrderCard extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        "Last Sync: $lastUpdate",
+                        "Last update: $lastUpdate",
                         style: const TextStyle(
                           fontSize: 10,
                           color: Colors.grey,
@@ -374,24 +391,40 @@ class SalesOrderCard extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 const SizedBox(height: 5),
-                ...order.items.map(
-                  (item) => Padding(
+                ...order.items.map((item) {
+                  final selection = itemSelectionLabel(item);
+                  return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: Text(
-                            "${item['name'] ?? 'Unknown Item'} x${item['quantity'] ?? 1}",
-                            style: const TextStyle(fontSize: 12),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "${item['name'] ?? 'Unknown Item'} x${item['quantity'] ?? 1}",
+                                style: const TextStyle(fontSize: 12),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (selection.isNotEmpty)
+                                Text(
+                                  selection,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey.shade700,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ),
+                  );
+                }),
                 const Divider(height: 16, thickness: 0.5),
               ],
 
@@ -428,7 +461,7 @@ class SalesOrderCard extends StatelessWidget {
                       } else {
                         Get.snackbar(
                           "Error",
-                          "No tracking number found!",
+                          "This order has no tracking number. Tap Create Courier, or add the number in Edit.",
                           snackPosition: SnackPosition.BOTTOM,
                           duration: const Duration(seconds: 30),
                         );

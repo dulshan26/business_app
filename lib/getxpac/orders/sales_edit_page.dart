@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart' hide ExtensionSnackbar;
+import 'package:own/getxpac/sales/item_selection.dart';
 import 'package:own/firebase/firestore.dart';
 import 'package:own/getxpac/sales/sales_model.dart';
 import 'package:own/utils/app_notification.dart';
@@ -327,20 +328,7 @@ class _SalesEditPageState extends State<SalesEditPage> {
                           double.tryParse(item['price'].toString()) ?? 0.0;
                       int itemQty =
                           int.tryParse(item['quantity'].toString()) ?? 1;
-                      final optionName =
-                          (item['optionName'] ?? item['option_name'])
-                              ?.toString()
-                              .trim();
-                      final variantName =
-                          (item['variantName'] ?? item['variant_name'])
-                              ?.toString()
-                              .trim();
-                      final selectionDetails = [
-                        if (optionName?.isNotEmpty == true)
-                          'Option: $optionName',
-                        if (variantName?.isNotEmpty == true)
-                          'Variant: $variantName',
-                      ].join(' · ');
+                      final selectionDetails = itemSelectionLabel(item);
 
                       return Card(
                         margin: const EdgeInsets.symmetric(vertical: 4),
@@ -454,8 +442,7 @@ class _SalesEditPageState extends State<SalesEditPage> {
               totalAmountController,
               "Total Amount (Rs.)",
               Icons.attach_money,
-              keyboardType: TextInputType.number,
-              readOnly: true,
+              keyboardType: TextInputType.numberWithOptions(decimal: true),
             ),
             const SizedBox(height: 24),
 
@@ -511,27 +498,38 @@ class _SalesEditPageState extends State<SalesEditPage> {
       'updatedAt': FieldValue.serverTimestamp(),
     };
 
+    // Close the page right away and save in the background. The messenger
+    // outlives this page, so the result shows on the orders list without
+    // blocking taps.
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text("Saving order…"),
+        duration: Duration(seconds: 30),
+      ),
+    );
+
     try {
       await FirestoreService().updateSalesOrder(widget.sales.id!, updatedData);
-      if (mounted) {
-        Get.back();
-        Get.snackbar(
-          "Success",
-          "Order updated successfully!",
-          snackPosition: SnackPosition.BOTTOM,
-          backgroundColor: Colors.green,
-          colorText: Colors.white,
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text("Order updated"),
+            backgroundColor: Colors.green,
+          ),
         );
-      }
-      Get.back(); // Save කරලා පසුපසට යන්න
     } catch (e) {
-      Get.snackbar(
-        "Error",
-        "Failed to update: $e",
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text("Update failed: $e"),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 6),
+          ),
+        );
     }
   }
 
