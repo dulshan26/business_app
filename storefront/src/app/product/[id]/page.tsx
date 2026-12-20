@@ -7,6 +7,7 @@ import Gallery from "@/components/Gallery";
 import ProductCard from "@/components/ProductCard";
 import { getProduct, getProducts, isInStock } from "@/lib/catalog";
 import { SITE, whatsappLink } from "@/lib/config";
+import { formatLKR, splitName } from "@/lib/format";
 
 type Params = Promise<{ id: string }>;
 
@@ -37,6 +38,8 @@ async function ProductDetail({ params }: { params: Params }) {
     .filter((p) => p.id !== product.id && p.category === product.category)
     .slice(0, 4);
 
+  const { title, detail } = splitName(product.name);
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -56,12 +59,12 @@ async function ProductDetail({ params }: { params: Params }) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="shell py-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
-      <nav className="text-xs text-muted">
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
         <Link href="/" className="hover:text-brand">Home</Link> /{" "}
         <Link href="/shop" className="hover:text-brand">Shop</Link> /{" "}
         <Link href={`/shop?category=${encodeURIComponent(product.category)}`} className="hover:text-brand">
@@ -69,38 +72,48 @@ async function ProductDetail({ params }: { params: Params }) {
         </Link>
       </nav>
 
-      <div className="mt-4 grid gap-8 md:grid-cols-2">
+      <div className="mt-5 grid gap-8 md:grid-cols-2 lg:gap-14">
         <Gallery images={product.images} name={product.name} />
         <div>
-          <h1 className="text-xl font-semibold leading-snug">{product.name}</h1>
-          <div className="mt-4">
+          <h1 className="text-3xl font-bold leading-tight tracking-tight">{title}</h1>
+          {detail && <p className="mt-2 text-muted">{detail}</p>}
+          <div className="mt-5">
             <BuyBox product={product} />
           </div>
-          <ul className="mt-6 grid grid-cols-2 gap-2 text-xs text-muted">
-            <li>Island-wide delivery</li>
-            <li>Warranty included</li>
-            <li>30-day returns</li>
-            <li>Cash on delivery available</li>
-          </ul>
-          <div className="mt-5 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">
-            <div className="font-medium">Will it fit your wall box?</div>
-            <p className="mt-1">Send us a photo and we&apos;ll confirm before you pay.</p>
-            <a
-              href={whatsappLink(`Hi, will "${product.name}" fit my wall box? Photo attached.`)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-block font-medium underline"
-            >
-              Check fit on WhatsApp
-            </a>
-          </div>
+          <dl className="mt-8 divide-y divide-line border-y border-line text-[15px]">
+            {[
+              ["Delivery", `${formatLKR(SITE.deliveryFee)} flat, anywhere in Sri Lanka`],
+              ["Payment", "Card, or cash on delivery"],
+              ["Returns", "30 days, unused"],
+              ["Warranty", "Covers manufacturing faults"],
+            ].map(([term, text]) => (
+              <div key={term} className="flex gap-4 py-3">
+                <dt className="w-24 shrink-0 font-semibold">{term}</dt>
+                <dd className="text-muted">{text}</dd>
+              </div>
+            ))}
+          </dl>
+          {/switch|socket|dimmer/i.test(product.name) && (
+            <p className="mt-5 text-[15px]">
+              Not sure it fits your wall box?{" "}
+              <a
+                href={whatsappLink(`Hi, will "${product.name}" fit my wall box? Photo attached.`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link"
+              >
+                Send us a photo
+              </a>{" "}
+              and we&apos;ll check before you pay.
+            </p>
+          )}
         </div>
       </div>
 
       {product.description && (
-        <section className="mt-10 border-t border-line pt-6">
-          <h2 className="text-lg font-semibold">About this product</h2>
-          <p className="prose-desc mt-3 max-w-3xl text-sm text-ink/80">{product.description}</p>
+        <section className="mt-14 border-t border-line pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">About this product</h2>
+          <p className="prose-desc mt-3 max-w-[68ch] text-ink/85">{product.description}</p>
         </section>
       )}
 
@@ -114,9 +127,9 @@ async function ProductDetail({ params }: { params: Params }) {
       )}
 
       {related.length > 0 && (
-        <section className="mt-10 border-t border-line pt-6">
-          <h2 className="text-lg font-semibold">You may also like</h2>
-          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <section className="mt-14 border-t border-line pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">You may also like</h2>
+          <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-9 md:grid-cols-4 md:gap-x-6">
             {related.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}

@@ -15,6 +15,8 @@ export const SITE = {
   deliveryFee: 400,
   freeDeliveryOver: 200000,
   lowStockAt: 5,
+  // false: checkout sends cash on delivery orders to WhatsApp instead.
+  cashOnDeliveryOnline: false as boolean,
 } as const;
 
 export const FIREBASE = {
