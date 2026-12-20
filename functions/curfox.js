@@ -10,9 +10,10 @@ const axios = require("axios");
 
 const CURFOX_HASH = defineSecret("CURFOX_HASH");
 const REGION = "asia-south1";
-const BASE_URL = "https://v2-int-operations.api.curfox.com/api";
-// v1 on purpose: the v2 host answers 500 when tracking real waybills.
-const TRACKING_URL = "https://v1.api.curfox.com/api/public/order/tracking-info";
+// v1 on purpose: the documented v2-int-operations host answers 500 when booking
+// or tracking real orders. Tokens only work on the host that issued them.
+const BASE_URL = "https://v1.api.curfox.com/api";
+const TRACKING_URL = `${BASE_URL}/public/order/tracking-info`;
 const TENANT = "royalexpress";
 const ORIGIN = { origin_city_name: "Kotte", origin_state_name: "Colombo" };
 const COURIER_COST = 425;
@@ -189,6 +190,7 @@ exports.curfoxCreateOrder = onCall(callOptions, async (request) => {
       }],
     });
   } catch (error) {
+    console.error("Booking failed:", ref.id, error.response?.status || error.code, errorMessage(error));
     const isOrderRequest = String(error.config?.url || "").endsWith("/order/single");
     if (isOrderRequest && (!error.response || error.response.status >= 500)) {
       // The order may exist. Keep the lock so it is not booked twice at once.
