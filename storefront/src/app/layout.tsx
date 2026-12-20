@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Red_Hat_Display, Red_Hat_Text } from "next/font/google";
 import "./globals.css";
@@ -6,6 +7,7 @@ import { SITE } from "@/lib/config";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
+import VisitCounter from "@/components/VisitCounter";
 
 const heading = Red_Hat_Display({ variable: "--font-heading", subsets: ["latin"] });
 const text = Red_Hat_Text({ variable: "--font-text", subsets: ["latin"] });
@@ -31,6 +33,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Footer />
           <FloatingWhatsApp />
         </CartProvider>
+        <Suspense fallback={null}>
+          <VisitCounter />
+        </Suspense>
       </body>
     </html>
   );

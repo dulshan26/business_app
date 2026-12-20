@@ -1,10 +1,5 @@
-import { FIREBASE } from "./config";
+import { FUNCTIONS_URL } from "./config";
 import type { CartLine } from "./cart";
-
-// Override with NEXT_PUBLIC_FUNCTIONS_URL to use the Functions emulator.
-const FUNCTIONS_URL =
-  process.env.NEXT_PUBLIC_FUNCTIONS_URL ??
-  `https://asia-south1-${FIREBASE.projectId}.cloudfunctions.net`;
 
 export type PaymentChoice = "card" | "cod";
 

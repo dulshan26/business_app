@@ -12,7 +12,6 @@ const {
   onDocumentWritten,
   onDocumentCreated,
 } = require("firebase-functions/v2/firestore");
-const { google } = require("googleapis");
 
 const SPREADSHEET_ID =
   process.env.SALES_SHEET_ID || "1qZ1-Wr5VaZeV9kdmp8rL9KY7F__8GvB-Vb6ADxGssAk";
@@ -22,6 +21,9 @@ const TZ = "Asia/Colombo";
 let sheetsClient;
 async function sheets() {
   if (!sheetsClient) {
+    // Loaded here, not at the top: it is slow, and every function reads this
+    // file when it wakes up.
+    const { google } = require("googleapis");
     const auth = new google.auth.GoogleAuth({
       scopes: ["https://www.googleapis.com/auth/spreadsheets"],
     });

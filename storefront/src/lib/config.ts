@@ -26,6 +26,11 @@ export const FIREBASE = {
     "AIzaSyCobSWt64hSBtYAVLPtdo_cf9mMZg-XUI4",
 } as const;
 
+// Override with NEXT_PUBLIC_FUNCTIONS_URL to use the Functions emulator.
+export const FUNCTIONS_URL =
+  process.env.NEXT_PUBLIC_FUNCTIONS_URL ??
+  `https://asia-south1-${FIREBASE.projectId}.cloudfunctions.net`;
+
 export function whatsappLink(message: string) {
   return `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(message)}`;
 }

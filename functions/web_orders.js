@@ -21,6 +21,7 @@ const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https")
 const { defineSecret, defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
+const { REGION, SHOP_ORIGINS, DEV_ORIGINS, callerAddress } = require("./shop");
 
 const PAYHERE_MERCHANT_SECRET = defineSecret("PAYHERE_MERCHANT_SECRET");
 const PAYHERE_MERCHANT_ID = defineString("PAYHERE_MERCHANT_ID", {
@@ -31,17 +32,9 @@ const PAYHERE_MODE = defineString("PAYHERE_MODE", {
   description: "sandbox for test payments, live for real ones",
 });
 
-const REGION = "asia-south1";
 // Keep in step with SITE in storefront/src/lib/config.ts.
 const DELIVERY_FEE = 400;
 const FREE_DELIVERY_OVER = 200000;
-const SHOP_ORIGINS = [
-  "https://retail-e879d.web.app",
-  "https://retail-e879d.firebaseapp.com",
-  "https://techtonic.lk",
-  "https://www.techtonic.lk",
-];
-const DEV_ORIGINS = ["http://localhost:3000"];
 const DEFAULT_SITE = SHOP_ORIGINS[0];
 const MAX_LINES = 20;
 const MAX_QTY = 20;
@@ -195,8 +188,8 @@ async function readProducts(tx, productIds) {
 }
 
 /**
- * Takes the items out of stock and logs each move, like the admin app's
- * saveSalesTransaction. Write-only: the products were read already.
+ * Takes the items out of stock and logs each move, like order_service.dart in
+ * the admin app. Write-only: the products were read already.
  * Returns the names of items that could not be matched.
  */
 function takeStock(tx, saleId, items, products) {
@@ -251,7 +244,7 @@ function takeStock(tx, saleId, items, products) {
   return problems;
 }
 
-/** The order as the admin app reads it (SalesModel), plus web details. */
+/** The order as the admin app reads it (sales_order.dart), plus web details. */
 function saleDoc(order, payment) {
   const c = order.customer;
   return {
@@ -279,14 +272,6 @@ function saleDoc(order, payment) {
   };
 }
 
-function addToSummary(tx, total) {
-  tx.set(db().collection("sales_summary").doc("overall"), {
-    total_revenue: FieldValue.increment(total),
-    total_orders: FieldValue.increment(1),
-    last_updated: FieldValue.serverTimestamp(),
-  }, { merge: true });
-}
-
 // ---------- abuse limits ----------
 
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
@@ -294,7 +279,7 @@ const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 async function takeQuota(ip, phone) {
   const now = Date.now();
   const refs = [
-    ["ip", ip || "unknown"],
+    ["ip", ip],
     ["phone", phone],
   ].map(([kind, value]) => ({ kind, ref: db().collection("web_order_limits").doc(`${kind}_${sha256(value)}`) }));
   await db().runTransaction(async (tx) => {
@@ -393,7 +378,7 @@ exports.placeWebOrder = onCall(callOptions, async (request) => {
   if (data.website) throw new HttpsError("invalid-argument", "Could not place the order.");
   const customer = readCustomer(data.customer, payment === "card");
   const lines = readCart(data.items);
-  await takeQuota(request.rawRequest?.ip, customer.phone);
+  await takeQuota(callerAddress(request.rawRequest), customer.phone);
 
   const orderRef = db().collection("web_orders").doc();
   const key = crypto.randomBytes(18).toString("base64url");
@@ -412,7 +397,6 @@ exports.placeWebOrder = onCall(callOptions, async (request) => {
       takeStock(tx, orderRef.id, priced.items, products);
       tx.set(db().collection("sales_new").doc(orderRef.id),
           saleDoc(order, { paymentMethod: "COD", paymentStatus: "Unpaid" }));
-      addToSummary(tx, priced.total);
       tx.set(orderRef, order);
       return order;
     });
@@ -510,7 +494,6 @@ exports.payhereNotify = onRequest({
         payherePaymentId: String(body.payment_id ?? ""),
         ...(problems.length ? { stockIssue: `Not in stock records: ${problems.join(", ")}` } : {}),
       }));
-      addToSummary(tx, order.total);
       tx.update(orderRef, {
         status: "paid",
         paymentId: String(body.payment_id ?? ""),

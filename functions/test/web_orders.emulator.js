@@ -57,7 +57,6 @@ const tests = {
     assert.deepEqual(sw.options[0].variants.map((v) => v.stock), [2, 2]);
     assert.equal(sw.balance, 4);
     assert.equal((await db.collection("stock/plug/transactions").get()).size, 1);
-    assert.equal((await get("sales_summary/overall")).total_orders, 1);
     const status = await call(web.webOrderStatus, { orderId: r.orderId, key: r.key });
     assert.equal(status.status, "placed");
     assert.equal(JSON.stringify(status).includes("0771234567"), false);
@@ -118,7 +117,6 @@ const tests = {
     assert.equal(sale.payherePaymentId, "320025");
     assert.equal((await get(`web_orders/${r.orderId}`)).status, "paid");
     assert.equal((await get("stock/plug")).balance, 8);
-    assert.equal((await get("sales_summary/overall")).total_orders, 1);
     assert.equal((await call(web.webOrderStatus, { orderId: r.orderId, key: r.key })).status, "paid");
     await assert.rejects(call(web.webOrderStatus, { orderId: r.orderId, key: "guess" }), { code: "not-found" });
     assert.equal(await notify({ ...base, status_code: "-3" }), 200);
@@ -147,7 +145,7 @@ const tests = {
 (async () => {
   let failed = 0;
   for (const [name, test] of Object.entries(tests)) {
-    for (const c of ["sales_new", "web_orders", "web_order_limits", "stock", "sales_summary"]) {
+    for (const c of ["sales_new", "web_orders", "web_order_limits", "stock"]) {
       await db.recursiveDelete(db.collection(c));
     }
     await db.doc("stock/plug").set({ item_name: "Plug", price: 1500, balance: 10 });
