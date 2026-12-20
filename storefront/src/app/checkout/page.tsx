@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useCart } from "@/lib/cart";
-import { SITE } from "@/lib/config";
+import WhatsAppIcon from "@/components/WhatsAppIcon";
+import { SITE, whatsappLink } from "@/lib/config";
 import { formatLKR } from "@/lib/format";
 import { goToPayHere, placeOrder, type PaymentChoice } from "@/lib/orders";
 
@@ -16,10 +17,30 @@ export default function CheckoutPage() {
   const [website, setWebsite] = useState(""); // hidden; only bots fill it
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState(""); // WhatsApp link of the order just opened
+  const viaWhatsApp = payment === "cod" && !SITE.cashOnDeliveryOnline;
   const delivery = subtotal >= SITE.freeDeliveryOver ? 0 : SITE.deliveryFee;
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  function orderMessage(phone: string) {
+    const items = lines.map((l) => {
+      const option = Object.entries(l.attributes).map(([k, v]) => `${k}: ${v}`).join(", ");
+      return `- ${l.name}${option ? ` (${option})` : ""} x${l.qty} = ${formatLKR(l.price * l.qty)}`;
+    });
+    return [
+      "Hi, I'd like to order with cash on delivery:",
+      ...items,
+      `Delivery: ${delivery === 0 ? "Free" : formatLKR(delivery)}`,
+      `Total: ${formatLKR(subtotal + delivery)}`,
+      "",
+      `Name: ${form.name.trim()}`,
+      `Phone: ${phone}`,
+      `Address: ${form.address.trim()}, ${form.city.trim()}`,
+      ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
+    ].join("\n");
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -38,6 +59,12 @@ export default function CheckoutPage() {
       return;
     }
     setError("");
+    if (viaWhatsApp) {
+      const link = whatsappLink(orderMessage(phone));
+      window.open(link, "_blank", "noopener,noreferrer");
+      setSentTo(link);
+      return;
+    }
     setBusy(true);
     try {
       const order = await placeOrder({
@@ -63,55 +90,61 @@ export default function CheckoutPage() {
 
   if (lines.length === 0) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="text-xl font-semibold">Your cart is empty</h1>
-        <Link href="/shop" className="mt-5 inline-block text-sm text-brand underline">Browse products</Link>
+      <div className="shell py-24 text-center">
+        <h1 className="text-3xl font-bold tracking-tight">Your cart is empty</h1>
+        <Link href="/shop" className="btn btn-primary mt-6">Browse products</Link>
       </div>
     );
   }
 
-  const input = "mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand";
+  const input = "field";
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-8 px-4 py-8 md:grid-cols-[1fr_320px]">
-      <form onSubmit={submit} className="space-y-4" noValidate>
-        <h1 className="text-2xl font-semibold">Delivery details</h1>
-        <label className="block text-sm">Full name
+    <div className="shell grid items-start gap-8 py-10 lg:grid-cols-[1fr_22rem] lg:gap-14">
+      <form onSubmit={submit} className="space-y-5" noValidate>
+        <h1 className="text-4xl font-extrabold tracking-tight">Delivery details</h1>
+        <label className="block text-[15px] font-medium">Full name
           <input className={input} value={form.name} onChange={set("name")} autoComplete="name" />
         </label>
-        <label className="block text-sm">Phone
+        <label className="block text-[15px] font-medium">Phone
           <input className={input} value={form.phone} onChange={set("phone")} autoComplete="tel" inputMode="tel" placeholder="0771234567" />
         </label>
-        <label className="block text-sm">Email {payment === "cod" && <span className="text-muted">(optional)</span>}
+        <label className="block text-[15px] font-medium">Email {payment === "cod" && <span className="font-normal text-muted">(optional)</span>}
           <input className={input} value={form.email} onChange={set("email")} autoComplete="email" inputMode="email" type="email" />
         </label>
-        <label className="block text-sm">Address
+        <label className="block text-[15px] font-medium">Address
           <input className={input} value={form.address} onChange={set("address")} autoComplete="street-address" />
         </label>
-        <label className="block text-sm">City
+        <label className="block text-[15px] font-medium">City
           <input className={input} value={form.city} onChange={set("city")} autoComplete="address-level2" />
         </label>
-        <label className="block text-sm">Note (optional)
+        <label className="block text-[15px] font-medium">Note (optional)
           <textarea className={input} rows={2} value={form.note} onChange={set("note")} />
         </label>
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Payment</legend>
+          <legend className="mb-2 text-xl font-bold">Payment</legend>
           {([
             ["card", "Pay now by card", "Visa, Mastercard, Amex, eZ Cash, mCash and more, through PayHere."],
             ["cod", "Cash on delivery", "Pay the courier when your order arrives."],
           ] as const).map(([value, title, hint]) => (
             <label
               key={value}
-              className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm ${payment === value ? "border-brand bg-surface" : "border-line"}`}
+              className={`flex cursor-pointer gap-3 rounded-2xl border-2 p-4 ${payment === value ? "border-brand bg-brand-soft" : "border-line"}`}
             >
-              <input type="radio" name="payment" value={value} checked={payment === value} onChange={() => setPayment(value)} className="mt-1" />
+              <input type="radio" name="payment" value={value} checked={payment === value} onChange={() => setPayment(value)} className="mt-1 size-4 accent-brand" />
               <span>
-                <span className="block font-medium">{title}</span>
-                <span className="block text-xs text-muted">{hint}</span>
+                <span className="block font-semibold">{title}</span>
+                <span className="block text-sm text-muted">{hint}</span>
               </span>
             </label>
           ))}
         </fieldset>
+        {viaWhatsApp && (
+          <div role="status" className="rounded-2xl bg-[#fff3dc] p-4 text-[15px]">
+            <p className="font-semibold">Cash on delivery is temporarily out of service here</p>
+            <p className="mt-1">Please send us your order on WhatsApp instead. We&apos;ll write the message for you; you just press send.</p>
+          </div>
+        )}
         <input
           type="text"
           name="website"
@@ -122,19 +155,26 @@ export default function CheckoutPage() {
           aria-hidden="true"
           className="absolute -left-[9999px] h-px w-px opacity-0"
         />
-        {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
-        <button disabled={busy} className="w-full rounded-lg bg-brand px-4 py-3 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-60">
-          {busy ? "Please wait..." : payment === "card" ? "Continue to secure payment" : "Place order"}
+        {error && <p className="font-medium text-red-700" role="alert">{error}</p>}
+        <button disabled={busy} className={`btn w-full ${viaWhatsApp ? "btn-wa" : "btn-primary"}`}>
+          {viaWhatsApp ? <><WhatsAppIcon /> Send order on WhatsApp</> : busy ? "Please wait..." : payment === "card" ? "Continue to secure payment" : "Place order"}
         </button>
-        <p className="text-xs text-muted">
+        <p className="text-sm text-muted">
           {payment === "card"
             ? "You will pay on PayHere's secure page. We never see your card details."
-            : "We call or message you to confirm before dispatch."}
+            : viaWhatsApp
+              ? "Your order is placed once we reply on WhatsApp."
+              : "We call or message you to confirm before dispatch."}
         </p>
+        {viaWhatsApp && sentTo && (
+          <p role="status" className="text-[15px]">
+            WhatsApp didn&apos;t open? <a href={sentTo} target="_blank" rel="noopener noreferrer" className="link">Open your message</a>
+          </p>
+        )}
       </form>
 
-      <aside className="h-fit rounded-xl bg-surface p-4 text-sm">
-        <div className="font-medium">Order summary</div>
+      <aside className="order-first rounded-3xl bg-surface p-6 text-[15px] tabular-nums lg:sticky lg:top-24 lg:order-last">
+        <h2 className="text-lg font-bold">Order summary</h2>
         <ul className="mt-3 space-y-2">
           {lines.map((l) => (
             <li key={l.key} className="flex justify-between gap-3">
@@ -144,7 +184,7 @@ export default function CheckoutPage() {
           ))}
         </ul>
         <div className="mt-3 flex justify-between border-t border-line pt-3"><span>Delivery</span><span>{delivery === 0 ? "Free" : formatLKR(delivery)}</span></div>
-        <div className="mt-2 flex justify-between text-base font-semibold"><span>Total</span><span>{formatLKR(subtotal + delivery)}</span></div>
+        <div className="mt-2 flex justify-between text-xl font-semibold"><span>Total</span><span>{formatLKR(subtotal + delivery)}</span></div>
       </aside>
     </div>
   );

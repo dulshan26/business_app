@@ -1,41 +1,40 @@
-import Image from "next/image";
 import Link from "next/link";
 import { SITE } from "@/lib/config";
+import Logo from "./Logo";
 
 export default function Footer() {
+  const item = "inline-block py-1.5 text-white/75 hover:text-white";
   return (
-    <footer className="mt-16 border-t border-line bg-surface">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm sm:grid-cols-3">
+    <footer className="mt-20 bg-ink text-[15px] text-white">
+      <div className="shell grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1.4fr]">
         <div>
-          <Image src="/logo.png" alt="Techtonic Tech Gadgets" width={480} height={372} className="h-16 w-auto" />
-          <p className="mt-2 text-muted">
-            Tech gadgets, smart switches and home automation, delivered island-wide.
+          <Logo light />
+          <p className="mt-5 max-w-xs text-white/75">
+            Smart switches, cameras, sensors and everyday gadgets, sent from Kandy to anywhere in Sri Lanka.
           </p>
         </div>
         <div>
-          <div className="font-medium">Shop</div>
-          <ul className="mt-2 space-y-1 text-muted">
-            <li><Link href="/shop" className="hover:text-brand">All products</Link></li>
-            <li><Link href="/cart" className="hover:text-brand">Cart</Link></li>
-            <li><Link href="/contact" className="hover:text-brand">Warranty and returns</Link></li>
+          <h2 className="font-semibold">Shop</h2>
+          <ul className="mt-2">
+            <li><Link href="/shop" className={item}>All products</Link></li>
+            <li><Link href="/cart" className={item}>Cart</Link></li>
+            <li><Link href="/contact#delivery" className={item}>Delivery</Link></li>
+            <li><Link href="/contact#warranty" className={item}>Warranty and returns</Link></li>
           </ul>
         </div>
         <div>
-          <div className="font-medium">Contact</div>
-          <ul className="mt-2 space-y-1 text-muted">
-            <li>{SITE.address}</li>
-            <li><a href={`tel:${SITE.phoneTel}`}>{SITE.phoneDisplay}</a></li>
-            <li><a href={`mailto:${SITE.email}`}>{SITE.email}</a></li>
-            <li className="flex gap-3 pt-1">
-              <a href={SITE.social.facebook} className="hover:text-brand">Facebook</a>
-              <a href={SITE.social.instagram} className="hover:text-brand">Instagram</a>
-              <a href={SITE.social.youtube} className="hover:text-brand">YouTube</a>
+          <h2 className="font-semibold">Contact</h2>
+          <ul className="mt-2">
+            <li><a href={`tel:${SITE.phoneTel}`} className={item}>{SITE.phoneDisplay}</a></li>
+            <li><a href={`mailto:${SITE.email}`} className={`${item} break-all`}>{SITE.email}</a></li>
+            <li className="py-1.5 text-white/75">{SITE.address}</li>
+            <li className="flex gap-5">
+              <a href={SITE.social.facebook} className={item}>Facebook</a>
+              <a href={SITE.social.instagram} className={item}>Instagram</a>
+              <a href={SITE.social.youtube} className={item}>YouTube</a>
             </li>
           </ul>
         </div>
-      </div>
-      <div className="border-t border-line py-4 text-center text-xs text-muted">
-        © {SITE.name}
       </div>
     </footer>
   );

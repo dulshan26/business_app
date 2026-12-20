@@ -1,24 +1,162 @@
 @import "tailwindcss";
 
+/* Navy from the logo, blue from a touch switch on standby, amber from a lamp
+   that is switched on. Amber only ever means "on". */
 @theme inline {
-  --color-brand: #1f4fd8;
-  --color-brand-dark: #1a3a9e;
-  --color-brand-soft: #e8eefc;
-  --color-ink: #1f2328;
-  --color-muted: #667085;
-  --color-line: #e7e9ee;
-  --color-surface: #f6f7f9;
-  --color-wa: #0f8a5f;
-  --font-sans: var(--font-geist-sans);
+  --color-brand: #1d5bf0;
+  --color-brand-dark: #1747c2;
+  --color-brand-soft: #e6eefe;
+  --color-lamp: #ffb84d;
+  --color-ink: #111a2b;
+  --color-muted: #566175;
+  --color-line: #dbe1e9;
+  --color-surface: #f1f4f7;
+  --color-wall: #dde4eb;
+  --color-wa: #0f7d57;
+  --font-sans: var(--font-text);
+  --font-display: var(--font-heading);
+}
+
+html {
+  scroll-padding-top: 6rem;
 }
 
 body {
   background: #ffffff;
   color: var(--color-ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-text), system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading), system-ui, sans-serif;
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+  }
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-center text-[15px] font-semibold transition-colors disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply bg-brand text-white hover:bg-brand-dark disabled:bg-line disabled:text-muted;
+  }
+  .btn-quiet {
+    @apply border border-ink/25 hover:border-ink;
+  }
+  .btn-wa {
+    @apply bg-wa text-white hover:bg-[#0b6546];
+  }
+  .link {
+    @apply font-semibold text-brand underline decoration-brand/30 underline-offset-4 hover:decoration-brand;
+  }
+  .field {
+    @apply mt-1.5 block min-h-12 w-full rounded-xl border border-[#8893a5] bg-white px-4 py-2.5 text-base focus:border-brand focus:outline-2 focus:outline-offset-0 focus:outline-brand;
+  }
+  .stepper button {
+    @apply grid size-11 place-items-center rounded-full text-lg hover:bg-surface disabled:text-muted/50;
+  }
+}
+
+/* ---- Hero: a glass touch switch on a wall ---- */
+.wall {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--color-wall);
+}
+
+.wall::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(60rem 38rem at 66% 40%, #ffe9c4 0%, #ffedd0aa 38%, transparent 72%);
+  animation: lamp-on 900ms ease-out both;
+}
+
+.glass {
+  background: linear-gradient(128deg, #2b3242 0%, #161b27 34%, #0a0d14 34.4%, #0d111a 100%);
+  box-shadow:
+    inset 0 0 0 1px #ffffff1f,
+    0 2px 3px #111a2b40,
+    0 28px 48px -18px #111a2b73;
+}
+
+.gang .ring {
+  border: 2px solid #5f93ff;
+  box-shadow: 0 0 10px #3f7bff80;
+  transition:
+    border-color 200ms,
+    box-shadow 200ms,
+    background-color 200ms;
+}
+
+.gang:hover .ring {
+  background: #3f7bff33;
+}
+
+.gang[aria-pressed="true"] .ring {
+  border-color: var(--color-lamp);
+  background: #ffb84d38;
+  box-shadow:
+    0 0 22px #ffb84dbf,
+    inset 0 0 12px #ffb84d73;
+}
+
+.gang:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -6px;
+}
+
+@keyframes lamp-on {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.6;
+  }
+  42% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.lit {
+  animation: lit 320ms ease-out both;
+}
+
+@keyframes lit {
+  from {
+    opacity: 0.25;
+  }
+}
+
+/* Supplier photos have white backgrounds; multiply melts them into the tile. */
+.photo {
+  mix-blend-mode: multiply;
 }
 
 .prose-desc {
   white-space: pre-line;
-  line-height: 1.7;
+  line-height: 1.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Red_Hat_Display, Red_Hat_Text } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/lib/cart";
 import { SITE } from "@/lib/config";
@@ -7,7 +7,8 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const heading = Red_Hat_Display({ variable: "--font-heading", subsets: ["latin"] });
+const text = Red_Hat_Text({ variable: "--font-text", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
+    <html lang="en" className={`${heading.variable} ${text.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <CartProvider>
           <Header />

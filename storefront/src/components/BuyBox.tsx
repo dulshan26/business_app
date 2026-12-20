@@ -7,6 +7,7 @@ import { whatsappLink } from "@/lib/config";
 import { formatLKR } from "@/lib/format";
 import type { Product } from "@/lib/types";
 import StockBadge from "./StockBadge";
+import WhatsAppIcon from "./WhatsAppIcon";
 
 export default function BuyBox({ product }: { product: Product }) {
   const { add } = useCart();
@@ -27,7 +28,8 @@ export default function BuyBox({ product }: { product: Product }) {
   const soldOut = hasChoices
     ? !product.groups.some((g) => g.choices.some((c) => c.stock > 0))
     : product.stock <= 0;
-  const canBuy = !soldOut && (!hasChoices || choice !== null) && stock > 0;
+  const noPrice = price <= 0;
+  const canBuy = !soldOut && !noPrice && (!hasChoices || choice !== null) && stock > 0;
   const showFrom = hasChoices && !choice;
 
   function pick(key: string) {
@@ -60,6 +62,8 @@ export default function BuyBox({ product }: { product: Product }) {
     : "";
   const chatMessage = soldOut
     ? `Hi, please let me know when "${product.name}" is back in stock.`
+    : noPrice
+      ? `Hi, what is the price of "${product.name}"?`
     : hasChoices && !choice
       ? `Hi, I'm interested in "${product.name}". Which option would you recommend?`
       : `Hi, I'd like to order: ${product.name}${summary ? ` (${summary})` : ""} x${qty} - ${formatLKR(price * qty)}`;
@@ -68,21 +72,21 @@ export default function BuyBox({ product }: { product: Product }) {
     <div>
       <div className="flex items-baseline gap-2">
         {showFrom && <span className="text-sm text-muted">From</span>}
-        <span className="text-2xl font-semibold">{formatLKR(price)}</span>
+        <span className="text-3xl font-semibold tabular-nums">{noPrice ? "Ask for price" : formatLKR(price)}</span>
       </div>
-      <div className="mt-2 flex items-center gap-2 text-sm">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <StockBadge stock={soldOut ? 0 : stock} />
         {soldOut && <span className="text-muted">Message us and we&apos;ll tell you when it&apos;s back.</span>}
       </div>
 
       {hasChoices && (
         <div className="mt-5">
-          <div className="text-sm font-medium">
+          <div className="font-semibold">
             {product.groups[0].title === null ? "Choose one variant" : "Choose one option"}
           </div>
           {product.groups.map((group, gi) => (
             <div key={group.title ?? gi} className="mt-3">
-              {group.title && <div className="mb-2 text-sm text-muted">{group.title}</div>}
+              {group.title && <div className="mb-2 text-[15px] text-muted">{group.title}</div>}
               <div className="flex flex-wrap gap-2">
                 {group.choices.map((c) => {
                   const active = selectedKey === c.key;
@@ -94,12 +98,12 @@ export default function BuyBox({ product }: { product: Product }) {
                       disabled={!available}
                       aria-pressed={active}
                       onClick={() => pick(c.key)}
-                      className={`rounded-lg border px-3 py-2 text-left text-sm transition ${
-                        active ? "border-brand bg-brand-soft text-brand-dark" : "border-line"
+                      className={`min-h-12 rounded-xl border-2 px-4 py-1.5 text-left text-[15px] font-medium transition-colors ${
+                        active ? "border-brand bg-brand-soft" : "border-line"
                       } ${available ? "hover:border-brand" : "cursor-not-allowed text-muted line-through opacity-60"}`}
                     >
                       {c.label}
-                      <span className="ml-1 text-xs text-muted">· {formatLKR(c.price)}</span>
+                      <span className="block text-sm font-normal tabular-nums text-muted">{formatLKR(c.price)}</span>
                     </button>
                   );
                 })}
@@ -112,22 +116,20 @@ export default function BuyBox({ product }: { product: Product }) {
         </div>
       )}
 
-      {!soldOut && (
-        <div className="mt-5 flex items-center gap-3">
-          <div className="flex items-center rounded-lg border border-line">
+      {!soldOut && !noPrice && (
+        <div className="mt-6 flex items-center gap-3">
+          <div className="stepper flex items-center rounded-full border border-line">
             <button
               type="button"
               aria-label="Decrease quantity"
-              className="px-3 py-2"
               onClick={() => setQty((q) => Math.max(1, q - 1))}
             >
               −
             </button>
-            <span className="w-8 text-center text-sm">{qty}</span>
+            <span className="w-7 text-center font-semibold tabular-nums">{qty}</span>
             <button
               type="button"
               aria-label="Increase quantity"
-              className="px-3 py-2"
               onClick={() => setQty((q) => Math.min(Math.max(stock, 1), q + 1))}
             >
               +
@@ -137,7 +139,7 @@ export default function BuyBox({ product }: { product: Product }) {
             type="button"
             onClick={addToCart}
             disabled={!canBuy}
-            className="flex-1 rounded-lg bg-brand px-4 py-3 text-sm font-medium text-white transition hover:bg-brand-dark disabled:opacity-50"
+            className="btn btn-primary flex-1"
           >
             {added ? "Added to cart" : hasChoices && !choice ? "Select an option" : "Add to cart"}
           </button>
@@ -148,12 +150,13 @@ export default function BuyBox({ product }: { product: Product }) {
         href={whatsappLink(chatMessage)}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-3 block rounded-lg bg-wa px-4 py-3 text-center text-sm font-medium text-white"
+        className="btn btn-quiet mt-3 w-full"
       >
-        {soldOut ? "Notify me on WhatsApp" : "Order on WhatsApp"}
+        <WhatsAppIcon className="size-5 text-wa" />
+        {noPrice ? "Ask on WhatsApp" : soldOut ? "Notify me on WhatsApp" : "Order on WhatsApp"}
       </a>
       {added && (
-        <Link href="/cart" className="mt-3 block text-center text-sm text-brand underline">
+        <Link href="/cart" className="link mt-4 block text-center">
           View cart
         </Link>
       )}

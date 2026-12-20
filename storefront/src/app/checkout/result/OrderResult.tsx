@@ -62,9 +62,9 @@ export function OrderResult() {
   if (!orderId || !key || error) {
     return (
       <div className="text-center">
-        <h1 className="text-xl font-semibold">Order not found</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Order not found</h1>
         <p className="mt-2 text-muted">{error || "This link is incomplete."}</p>
-        <Link href="/shop" className="mt-5 inline-block text-sm text-brand underline">Continue shopping</Link>
+        <Link href="/shop" className="link mt-5 inline-block">Continue shopping</Link>
       </div>
     );
   }
@@ -77,14 +77,14 @@ export function OrderResult() {
   return (
     <div>
       <div className="text-center">
-        <h1 className="text-xl font-semibold">{copy.title}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{copy.title}</h1>
         <p className="mt-2 text-muted">
           {timedOut ? "This is taking longer than usual. Refresh this page in a minute, or contact us." : copy.body}
         </p>
-        <p className="mt-1 text-xs text-muted">Order number: {orderId}</p>
+        <p className="mt-2 text-sm text-muted">Order number: {orderId}</p>
       </div>
 
-      <div className="mt-6 rounded-xl bg-surface p-4 text-sm">
+      <div className="mt-8 rounded-3xl bg-surface p-6 tabular-nums">
         <ul className="space-y-2">
           {order.items.map((item, i) => (
             <li key={i} className="flex justify-between gap-3">
@@ -96,16 +96,16 @@ export function OrderResult() {
             </li>
           ))}
         </ul>
-        <div className="mt-3 flex justify-between border-t border-line pt-3 text-base font-semibold">
+        <div className="mt-3 flex justify-between border-t border-line pt-3 text-lg font-semibold">
           <span>Total {order.payment === "cod" ? "(cash on delivery)" : ""}</span>
           <span>{formatLKR(order.total)}</span>
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap justify-center gap-4 text-sm">
-        {retry && <Link href="/checkout" className="text-brand underline">Try again</Link>}
-        <Link href="/shop" className="text-brand underline">Continue shopping</Link>
-        <a href={whatsappLink(`Hi, about my order ${orderId}.`)} target="_blank" rel="noopener noreferrer" className="text-brand underline">
+      <div className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-3">
+        {retry && <Link href="/checkout" className="link">Try again</Link>}
+        <Link href="/shop" className="link">Continue shopping</Link>
+        <a href={whatsappLink(`Hi, about my order ${orderId}.`)} target="_blank" rel="noopener noreferrer" className="link">
           Questions? WhatsApp {SITE.phoneDisplay}
         </a>
       </div>
