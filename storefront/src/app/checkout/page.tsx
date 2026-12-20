@@ -9,11 +9,18 @@ import { SITE, whatsappLink } from "@/lib/config";
 import { formatLKR } from "@/lib/format";
 import { goToPayHere, placeOrder, type PaymentChoice } from "@/lib/orders";
 
+const CHOICES = (
+  [
+    ["card", "Pay now by card", "Visa, Mastercard, Amex, eZ Cash, mCash and more, through PayHere."],
+    ["cod", "Cash on delivery", "Pay the courier when your order arrives."],
+  ] as const
+).filter(([value]) => value !== "card" || SITE.cardPayments);
+
 export default function CheckoutPage() {
   const { lines, ready, subtotal, clear } = useCart();
   const router = useRouter();
   const [form, setForm] = useState({ name: "", phone: "", email: "", address: "", city: "", note: "" });
-  const [payment, setPayment] = useState<PaymentChoice>("card");
+  const [payment, setPayment] = useState<PaymentChoice>(CHOICES[0][0]);
   const [website, setWebsite] = useState(""); // hidden; only bots fill it
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,12 +52,12 @@ export default function CheckoutPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const phone = form.phone.replace(/\s+/g, "");
+    const phone = form.phone.replace(/[\s-]+/g, "");
     if (!form.name.trim() || !form.address.trim() || !form.city.trim()) {
       setError("Enter your name, address and city.");
       return;
     }
-    if (!/^(\+94|0)?\d{9,10}$/.test(phone)) {
+    if (!/^(?:\+?94|0)?[1-9]\d{8}$/.test(phone)) {
       setError("Enter a valid phone number, like 0771234567.");
       return;
     }
@@ -109,9 +116,11 @@ export default function CheckoutPage() {
         <label className="block text-[15px] font-medium">Phone
           <input className={input} value={form.phone} onChange={set("phone")} autoComplete="tel" inputMode="tel" placeholder="0771234567" />
         </label>
-        <label className="block text-[15px] font-medium">Email {payment === "cod" && <span className="font-normal text-muted">(optional)</span>}
-          <input className={input} value={form.email} onChange={set("email")} autoComplete="email" inputMode="email" type="email" />
-        </label>
+        {SITE.cardPayments && (
+          <label className="block text-[15px] font-medium">Email {payment === "cod" && <span className="font-normal text-muted">(optional)</span>}
+            <input className={input} value={form.email} onChange={set("email")} autoComplete="email" inputMode="email" type="email" />
+          </label>
+        )}
         <label className="block text-[15px] font-medium">Address
           <input className={input} value={form.address} onChange={set("address")} autoComplete="street-address" />
         </label>
@@ -123,15 +132,14 @@ export default function CheckoutPage() {
         </label>
         <fieldset className="space-y-2">
           <legend className="mb-2 text-xl font-bold">Payment</legend>
-          {([
-            ["card", "Pay now by card", "Visa, Mastercard, Amex, eZ Cash, mCash and more, through PayHere."],
-            ["cod", "Cash on delivery", "Pay the courier when your order arrives."],
-          ] as const).map(([value, title, hint]) => (
+          {CHOICES.map(([value, title, hint]) => (
             <label
               key={value}
-              className={`flex cursor-pointer gap-3 rounded-2xl border-2 p-4 ${payment === value ? "border-brand bg-brand-soft" : "border-line"}`}
+              className={`flex gap-3 rounded-2xl border-2 p-4 ${payment === value ? "border-brand bg-brand-soft" : "cursor-pointer border-line"}`}
             >
-              <input type="radio" name="payment" value={value} checked={payment === value} onChange={() => setPayment(value)} className="mt-1 size-4 accent-brand" />
+              {CHOICES.length > 1 && (
+                <input type="radio" name="payment" value={value} checked={payment === value} onChange={() => setPayment(value)} className="mt-1 size-4 accent-brand" />
+              )}
               <span>
                 <span className="block font-semibold">{title}</span>
                 <span className="block text-sm text-muted">{hint}</span>
@@ -139,10 +147,10 @@ export default function CheckoutPage() {
             </label>
           ))}
         </fieldset>
-        {viaWhatsApp && (
+        {viaWhatsApp && SITE.cardPayments && (
           <div role="status" className="rounded-2xl bg-[#fff3dc] p-4 text-[15px]">
             <p className="font-semibold">Cash on delivery is temporarily out of service here</p>
-            <p className="mt-1">Please send us your order on WhatsApp instead. We&apos;ll write the message for you; you just press send.</p>
+            <p className="mt-1">Please send us your order on WhatsApp instead.</p>
           </div>
         )}
         <input
@@ -163,7 +171,7 @@ export default function CheckoutPage() {
           {payment === "card"
             ? "You will pay on PayHere's secure page. We never see your card details."
             : viaWhatsApp
-              ? "Your order is placed once we reply on WhatsApp."
+              ? "We write the message for you; you just press send. Your order is placed once we reply."
               : "We call or message you to confirm before dispatch."}
         </p>
         {viaWhatsApp && sentTo && (

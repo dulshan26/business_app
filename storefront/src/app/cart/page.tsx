@@ -41,9 +41,14 @@ export default function CartPage() {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <Link href={`/product/${line.productId}`} className="line-clamp-2 font-semibold leading-snug hover:text-brand">
-                  {line.name}
-                </Link>
+                <div className="flex items-start justify-between gap-4">
+                  <Link href={`/product/${line.productId}`} className="line-clamp-2 font-semibold leading-snug hover:text-brand">
+                    {line.name}
+                  </Link>
+                  <button onClick={() => remove(line.key)} className="-my-2 py-2 text-sm text-muted underline underline-offset-4 hover:text-ink">
+                    Remove
+                  </button>
+                </div>
                 {attrs && <div className="mt-1 text-sm text-muted">{attrs}</div>}
                 <div className="mt-2 flex items-center justify-between">
                   <div className="stepper flex items-center rounded-full border border-line">
@@ -54,9 +59,6 @@ export default function CartPage() {
                   <div className="font-semibold tabular-nums">{formatLKR(line.price * line.qty)}</div>
                 </div>
               </div>
-              <button onClick={() => remove(line.key)} className="-my-2 self-start py-2 text-sm text-muted underline underline-offset-4 hover:text-ink">
-                Remove
-              </button>
             </li>
           );
         })}
@@ -72,7 +74,7 @@ export default function CartPage() {
           <span>Total</span><span>{formatLKR(subtotal + delivery)}</span>
         </div>
         <Link href="/checkout" className="btn btn-primary mt-5 w-full">Checkout</Link>
-        <p className="mt-3 text-center text-sm text-muted">Pay by card or cash on delivery</p>
+        <p className="mt-3 text-center text-sm text-muted">{SITE.cardPayments ? "Pay by card or cash on delivery" : "Cash on delivery"}</p>
       </div>
       </div>
     </div>
