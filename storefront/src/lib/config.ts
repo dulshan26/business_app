@@ -15,6 +15,10 @@ export const SITE = {
   deliveryFee: 400,
   freeDeliveryOver: 200000,
   lowStockAt: 5,
+  // false: the shop does not offer card payment. Before turning it on, set
+  // PayHere's Merchant ID and secret, and deploy placeWebOrder, webOrderStatus
+  // and payhereNotify.
+  cardPayments: false as boolean,
   // false: checkout sends cash on delivery orders to WhatsApp instead.
   cashOnDeliveryOnline: false as boolean,
 } as const;

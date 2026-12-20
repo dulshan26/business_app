@@ -107,8 +107,10 @@ firebase emulators:exec --only firestore --project demo-retail \
 
 - Publish functions by name. A plain `firebase deploy` would also publish the
   ones that are not ready.
-- The design in `storefront/` is not live yet. It goes live together with card
-  payments.
+- The shop does not offer card payment yet. When PayHere is ready, set its
+  Merchant ID and secret (below), publish `placeWebOrder`, `webOrderStatus` and
+  `payhereNotify`, then set `cardPayments` to `true` in
+  `storefront/src/lib/config.ts`.
 
 ## Server code
 

@@ -83,7 +83,7 @@ async function ProductDetail({ params }: { params: Params }) {
           <dl className="mt-8 divide-y divide-line border-y border-line text-[15px]">
             {[
               ["Delivery", `${formatLKR(SITE.deliveryFee)} flat, anywhere in Sri Lanka`],
-              ["Payment", "Card, or cash on delivery"],
+              ["Payment", SITE.cardPayments ? "Card, or cash on delivery" : "Cash on delivery"],
               ["Returns", "30 days, unused"],
               ["Warranty", "Covers manufacturing faults"],
             ].map(([term, text]) => (
