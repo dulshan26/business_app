@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:own/core/parse.dart';
+import 'package:own/core/phone.dart';
 import 'package:own/features/orders/order_status.dart';
 
 /// One order, stored in the `sales_new` collection.
@@ -54,12 +55,32 @@ class SalesOrder {
   /// The customer's name, or their number when there is no name.
   String get title => customerName ?? customerPhone;
 
-  /// Whether the name, a phone number or the order ID contains [query].
+  /// Phone 2, or null when there is none or it is phone 1 again.
+  String? get secondPhone {
+    final second = customerPhone2;
+    if (second == null || _phoneKey(second) == _phoneKey(customerPhone)) {
+      return null;
+    }
+    return second;
+  }
+
+  /// Whether the name, a phone number, the tracking number or the order ID
+  /// contains [query]. Spaces, dashes and +94 are ignored, so a number is
+  /// found however it is typed.
   bool matches(String query) {
     final search = query.trim().toLowerCase();
-    return (customerName ?? '').toLowerCase().contains(search) ||
-        customerPhone.contains(search) ||
-        id.toLowerCase().contains(search);
+    if ((customerName ?? '').toLowerCase().contains(search) ||
+        id.toLowerCase().contains(search)) {
+      return true;
+    }
+    final compact = _compact(search);
+    if (compact.isEmpty) return false;
+    final phone =
+        normalPhone(compact) ??
+        (compact.startsWith('+94') ? '0${compact.substring(3)}' : compact);
+    return _compact(trackingNumber ?? '').toLowerCase().contains(compact) ||
+        _phoneKey(customerPhone).contains(phone) ||
+        _phoneKey(customerPhone2 ?? '').contains(phone);
   }
 
   /// The fields of a new order. The other functions and the Google Sheet read
@@ -125,3 +146,10 @@ String? _text(dynamic value) {
   final text = value?.toString().trim() ?? '';
   return text.isEmpty ? null : text;
 }
+
+/// [text] without spaces and dashes.
+String _compact(String text) => text.replaceAll(RegExp(r'[\s-]'), '');
+
+/// A number as 0771234567 when it is a phone number, so one number always
+/// compares the same however it was saved.
+String _phoneKey(String phone) => normalPhone(phone) ?? _compact(phone);

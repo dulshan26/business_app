@@ -187,7 +187,7 @@ class _OrderEditPageState extends State<OrderEditPage> {
                 gap,
                 _text(_address, 'Address', Icons.home_outlined, maxLines: 2),
                 gap,
-                _text(_note, 'Note', Icons.notes_rounded),
+                _text(_note, 'Note', Icons.notes_rounded, maxLines: 3),
                 const SizedBox(height: 24),
                 const _Heading('Courier'),
                 _CityField(

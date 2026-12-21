@@ -6,6 +6,7 @@ import 'package:own/core/loading.dart';
 import 'package:own/core/notice.dart';
 import 'package:own/core/theme.dart';
 import 'package:own/features/customers/customer.dart';
+import 'package:own/features/orders/order_note.dart';
 import 'package:own/features/orders/orders_controller.dart';
 import 'package:own/features/orders/sales_order.dart';
 import 'package:own/features/sales/pick_item.dart';
@@ -32,6 +33,7 @@ class _NewSalePageState extends State<NewSalePage> with BusyState {
   late final String _orderId = _orders.newOrderId();
   final _cart = SaleCart();
   final _total = TextEditingController();
+  String _note = '';
 
   @override
   void dispose() {
@@ -43,6 +45,11 @@ class _NewSalePageState extends State<NewSalePage> with BusyState {
     if (isBusy) return;
     setState(change);
     _total.text = _cart.total.toStringAsFixed(2);
+  }
+
+  Future<void> _changeNote() async {
+    final note = await askForNote(context, note: _note);
+    if (note != null && mounted && !isBusy) setState(() => _note = note);
   }
 
   Future<void> _save() async {
@@ -65,6 +72,7 @@ class _NewSalePageState extends State<NewSalePage> with BusyState {
       items: _cart.toItems(),
       totalAmount: total,
       createdAt: DateTime.now(),
+      note: _note.isEmpty ? null : _note,
     );
     final saved = await runBusy(
       () => _orders.saveNewOrder(order),
@@ -87,7 +95,13 @@ class _NewSalePageState extends State<NewSalePage> with BusyState {
             children: [
               const Text('New sale'),
               Text(
-                '${customer.name} · ${customer.phone}',
+                [
+                  customer.name,
+                  customer.phone,
+                  if (customer.phone2.isNotEmpty &&
+                      customer.phone2 != customer.phone)
+                    customer.phone2,
+                ].join(' · '),
                 style: const TextStyle(
                   color: AppColors.body,
                   fontSize: 13,
@@ -124,6 +138,29 @@ class _NewSalePageState extends State<NewSalePage> with BusyState {
     );
   }
 
+  /// "Add note", or the note itself to change it.
+  Widget _noteButton() {
+    final hasNote = _note.isNotEmpty;
+    return TextButton.icon(
+      onPressed: isBusy ? null : _changeNote,
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.amber,
+        backgroundColor: hasNote ? const Color(0xFFFFF5DC) : null,
+        visualDensity: VisualDensity.compact,
+      ),
+      icon: Icon(
+        hasNote ? Icons.sticky_note_2_outlined : Icons.note_add_outlined,
+        size: 18,
+      ),
+      label: Text(
+        hasNote ? _note : 'Add note',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: hasNote ? const TextStyle(color: AppColors.navy) : null,
+      ),
+    );
+  }
+
   Widget _buildCart() {
     return Material(
       color: Colors.white,
@@ -131,15 +168,27 @@ class _NewSalePageState extends State<NewSalePage> with BusyState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Divider(height: 1, color: AppColors.line),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-            child: Text(
-              'Items in this sale',
-              style: TextStyle(
-                color: AppColors.navy,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
+          // The note sits beside the heading, so phones keep room for items.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+            child: Row(
+              children: [
+                const Text(
+                  'Items in this sale',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _noteButton(),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(

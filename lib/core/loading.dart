@@ -62,7 +62,15 @@ class EmptyMessage extends StatelessWidget {
   final IconData icon;
   final String message;
 
-  const EmptyMessage({super.key, required this.icon, required this.message});
+  /// Shown under the message, like buttons for what to do instead.
+  final Widget? action;
+
+  const EmptyMessage({
+    super.key,
+    required this.icon,
+    required this.message,
+    this.action,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +87,10 @@ class EmptyMessage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.muted, fontSize: 15),
             ),
+            if (action case final action?) ...[
+              const SizedBox(height: 14),
+              action,
+            ],
           ],
         ),
       ),

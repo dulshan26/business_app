@@ -134,9 +134,13 @@ class _CustomerList extends StatelessWidget {
               ),
             ),
             subtitle: Text(
-              customer.hasReturn
-                  ? '${customer.phone} · sent an order back'
-                  : customer.phone,
+              [
+                customer.phone,
+                if (customer.phone2.isNotEmpty &&
+                    customer.phone2 != customer.phone)
+                  customer.phone2,
+                if (customer.hasReturn) 'sent an order back',
+              ].join(' · '),
             ),
             trailing: IconButton(
               tooltip: 'Delete customer',

@@ -50,6 +50,7 @@ class OrderService {
         transaction.update(orderRef, {
           'items': order.items,
           'totalAmount': order.totalAmount,
+          'note': order.note,
         });
       }
     });

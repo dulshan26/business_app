@@ -102,6 +102,23 @@ void main() {
     expect(await balance('router'), 7);
   });
 
+  test('a note changed after a lost answer is saved too', () async {
+    await service.saveNewOrder(order([router(1)]));
+    final withNote = SalesOrder(
+      id: 'order-1',
+      customerPhone: '0771234567',
+      items: [router(1)],
+      totalAmount: 1,
+      createdAt: DateTime(2026, 12, 20),
+      note: 'Gift wrap',
+    );
+    await service.saveNewOrder(withNote);
+
+    final saved = (await db.doc('sales_new/order-1').get()).data()!;
+    expect(saved['note'], 'Gift wrap');
+    expect(await balance('router'), 9);
+  });
+
   test('editing items twice moves the stock once', () async {
     await service.saveNewOrder(order([router(2)]));
     final changes = {
