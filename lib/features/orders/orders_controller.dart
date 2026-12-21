@@ -35,6 +35,17 @@ class OrdersController extends LiveController<List<SalesOrder>> {
         failed: 'Order of ${order.title} not saved',
       );
 
+  /// Saves the order's note. An empty [note] removes it.
+  Future<void> saveNote(SalesOrder order, String note) {
+    final text = note.trim();
+    return saveInBackground(
+      () => service.updateOrder(order.id, {'note': text.isEmpty ? null : text}),
+      saving: 'Saving note…',
+      saved: text.isEmpty ? 'Note removed' : 'Note saved',
+      failed: 'Note for ${order.title} not saved',
+    );
+  }
+
   Future<void> delete(SalesOrder order) => saveInBackground(
     () => service.deleteOrder(order.id),
     saving: 'Deleting order…',

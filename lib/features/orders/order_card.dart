@@ -12,6 +12,7 @@ import 'package:own/features/courier/destination_dialog.dart';
 import 'package:own/features/orders/invoice_page.dart';
 import 'package:own/features/orders/item_selection.dart';
 import 'package:own/features/orders/order_edit_page.dart';
+import 'package:own/features/orders/order_note.dart';
 import 'package:own/features/orders/order_status_dialog.dart';
 import 'package:own/features/orders/orders_controller.dart';
 import 'package:own/features/orders/sales_order.dart';
@@ -43,7 +44,12 @@ class OrderCard extends StatelessWidget {
                 _StatusAndTotal(order: order),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            if (order.note case final note?)
+              NoteBox(note, onTap: () => _changeNote(context, order))
+            else
+              _AddNoteButton(onPressed: () => _changeNote(context, order)),
+            const SizedBox(height: 8),
             _CourierBox(order: order),
             const SizedBox(height: 12),
             for (final item in order.items) _ItemLine(item: item),
@@ -51,6 +57,40 @@ class OrderCard extends StatelessWidget {
             _Actions(order: order),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Asks for the order's note and saves it in the background.
+Future<void> _changeNote(BuildContext context, SalesOrder order) async {
+  final note = await askForNote(context, note: order.note);
+  if (note == null || note == (order.note ?? '')) return;
+  await Get.find<OrdersController>().saveNote(order, note);
+}
+
+/// Where the note goes, until there is one.
+class _AddNoteButton extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const _AddNoteButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.amber,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(0, 30),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        icon: const Icon(Icons.note_add_outlined, size: 16),
+        label: const Text('Add note'),
       ),
     );
   }
@@ -76,7 +116,18 @@ class _CustomerDetails extends StatelessWidget {
           ),
         ),
         _CopyText(order.customerAddress ?? 'No address', what: 'Address'),
-        _CopyText(order.customerPhone, what: 'Phone number'),
+        Wrap(
+          spacing: 14,
+          children: [
+            _CopyText(
+              order.customerPhone,
+              what: 'Phone number',
+              icon: Icons.phone_outlined,
+            ),
+            if (order.secondPhone case final phone2?)
+              _CopyText(phone2, what: 'Phone 2', icon: Icons.phone_outlined),
+          ],
+        ),
       ],
     );
   }
@@ -87,11 +138,13 @@ class _CopyText extends StatelessWidget {
   final String text;
   final String what;
   final TextStyle style;
+  final IconData? icon;
 
   const _CopyText(
     this.text, {
     required this.what,
     this.style = const TextStyle(color: AppColors.body, fontSize: 13),
+    this.icon,
   });
 
   @override
@@ -104,11 +157,22 @@ class _CopyText extends StatelessWidget {
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: style,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 14, color: AppColors.muted),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ),
+          ],
         ),
       ),
     );

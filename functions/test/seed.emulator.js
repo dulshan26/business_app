@@ -55,7 +55,8 @@ async function main() {
   for (let i = 0; i < 60; i++) {
     batch.set(db.doc(`customers/customer-${i + 1}`), {
       name: `${pick(NAMES, i)}${i < NAMES.length ? "" : ` ${i + 1}`}`, phone: `07100000${String(i).padStart(2, "0")}`,
-      phone2: "", address: `${i + 1} Main Street, ${pick(TOWNS, i)}`, hasReturn: i % 11 === 0,
+      phone2: i % 4 === 0 ? `07200000${String(i).padStart(2, "0")}` : "",
+      address: `${i + 1} Main Street, ${pick(TOWNS, i)}`, hasReturn: i % 11 === 0,
     });
   }
 
@@ -65,12 +66,16 @@ async function main() {
     const status = i < 8 ? "Pending" : i < 14 ? "Sent" : pick(["Cash Collect", "Cash Collect", "Cash Collect", "Return"], i);
     batch.set(db.doc(`sales_new/order-${String(i + 1).padStart(3, "0")}`), {
       customerName: `${pick(NAMES, i)}${i % 60 < NAMES.length ? "" : ` ${i % 60 + 1}`}`,
-      customerPhone: `07100000${String(i % 60).padStart(2, "0")}`, customerPhone2: "",
+      customerPhone: `07100000${String(i % 60).padStart(2, "0")}`,
+      customerPhone2: i % 60 % 4 === 0 ? `07200000${String(i % 60).padStart(2, "0")}` : "",
       customerAddress: `${i % 60 + 1} Main Street, ${pick(TOWNS, i)}`,
       items: [{ id: `item-${i % PRODUCTS.length + 1}`, name, quantity, price, optionName: null, variantName: null }],
       totalAmount: price * quantity + 400, createdAt: Timestamp.fromMillis(now - i * 0.6 * DAY), status,
-      smsSent: true, courierStatus: status === "Cash Collect" ? "DELIVERED" : "Pending", trackingNumber: null,
-      destinationCity: null, destinationState: null, note: null,
+      smsSent: true, courierStatus: status === "Cash Collect" ? "DELIVERED" : "Pending",
+      // Sent orders have none, as the courier cannot be asked about them here.
+      trackingNumber: status === "Cash Collect" || status === "Return" ? `CA${20000000 + i}` : null,
+      destinationCity: null, destinationState: null,
+      note: i % 9 === 3 ? pick(["Call before delivery", "Deliver after 5 pm", "Gift wrap, no price inside"], i) : null,
     });
   }
   batch.set(db.doc("sales_new/web-order"), {

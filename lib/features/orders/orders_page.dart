@@ -84,7 +84,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: SearchField(
-                    hint: 'Search name, phone or ID',
+                    hint: 'Name, phone or tracking number',
                     onChanged: (text) => setState(() => _query = text),
                   ),
                 ),
@@ -108,13 +108,21 @@ class _OrdersPageState extends State<OrdersPage> {
           controller: _orders,
           builder: (_) {
             final found = _orders.search(_query);
+            final counts = [for (final tab in _tabs) _inTab(found, tab).length];
             return TabBarView(
               children: [
-                for (final tab in _tabs)
+                for (final (index, tab) in _tabs.indexed)
                   _OrderList(
                     status: tab,
                     orders: _inTab(found, tab),
                     isSearch: _query.isNotEmpty,
+                    elsewhere: [
+                      for (final (other, otherTab) in _tabs.indexed)
+                        if (other != index &&
+                            otherTab != null &&
+                            counts[other] > 0)
+                          (tab: other, status: otherTab, count: counts[other]),
+                    ],
                   ),
               ],
             );
@@ -157,10 +165,14 @@ class _OrderList extends StatelessWidget {
   final List<SalesOrder> orders;
   final bool isSearch;
 
+  /// The other tabs with orders, so a search can show where its orders are.
+  final List<({int tab, OrderStatus status, int count})> elsewhere;
+
   const _OrderList({
     required this.status,
     required this.orders,
     required this.isSearch,
+    this.elsewhere = const [],
   });
 
   @override
@@ -169,9 +181,33 @@ class _OrderList extends StatelessWidget {
     if (orders.isEmpty) {
       return EmptyMessage(
         icon: status?.icon ?? Icons.all_inbox_rounded,
-        message: isSearch
+        message: !isSearch
+            ? 'No ${status?.label ?? ''} orders'
+            : status == null
             ? 'No matching orders'
-            : 'No ${status?.label ?? ''} orders',
+            : 'No matching orders in ${status.label}',
+        action: !isSearch || elsewhere.isEmpty
+            ? null
+            : Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final other in elsewhere)
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          DefaultTabController.of(context).animateTo(other.tab),
+                      icon: Icon(
+                        other.status.icon,
+                        size: 16,
+                        color: other.status.color,
+                      ),
+                      label: Text(
+                        'Show ${other.count} in ${other.status.label}',
+                      ),
+                    ),
+                ],
+              ),
       );
     }
 
@@ -310,7 +346,7 @@ class _TotalBanner extends StatelessWidget {
             ),
           ),
           Text(
-            '${orders.length} orders',
+            '${orders.length} ${orders.length == 1 ? 'order' : 'orders'}',
             style: const TextStyle(color: Colors.white, fontSize: 12),
           ),
         ],
